@@ -27,6 +27,7 @@ jobs:
             check_dns.sh \
             smoke_test.sh \
             verify_limits.sh \
+            host_report.sh \
             backup.sh \
             watchdog.sh \
             firewall-ufw.sh \
@@ -40,6 +41,7 @@ jobs:
             check_dns.sh \
             smoke_test.sh \
             verify_limits.sh \
+            host_report.sh \
             backup.sh \
             watchdog.sh \
             firewall-ufw.sh \

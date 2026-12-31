@@ -4,3 +4,4 @@
 .firecracker-build/
 backup-*.tar.gz
 caddy-root.crt
+reports/
