@@ -15,7 +15,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "http://sandbox-host:8080/healthz",
+        "url": "http://sandbox-host:3200/healthz",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {
