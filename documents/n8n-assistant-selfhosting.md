@@ -12,7 +12,7 @@ Source: https://docs.n8n.io/deploy/host-n8n/configure-n8n/set-up-n8n-assistant
 
 The bundled sandbox runner runs with `privileged: true` and Docker-in-Docker. Code that escapes the sandbox reaches the host. The docs say to run it on a dedicated host or VM with nothing else on it, for development and testing. For production, the docs recommend the n8n sandbox service with Sysbox runners on Kubernetes, or Daytona as a managed sandbox.
 
-Choice for this setup: run the bundled sandbox stack on a separate Docker host on the LAN, with no other workloads on it. The n8n host (Umbrel) never runs the sandbox. Use Kubernetes with Sysbox when you need strong isolation and no third party. Use Daytona when you accept that a third party processes the workflow data used in the sandbox.
+Choice for this setup: run the bundled sandbox stack on a separate Docker host on the LAN, with no other workloads on it. The n8n host never runs the sandbox. Use Kubernetes with Sysbox when you need strong isolation and no third party. Use Daytona when you accept that a third party processes the workflow data used in the sandbox.
 
 Do not run the bundled sandbox on the WO4 with Ollama. The WO4 has 8 GB system RAM plus 8 GB UMA VRAM, and the sandbox stack asks for at least 4 GB RAM and 2 vCPUs by itself.
 

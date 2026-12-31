@@ -7,8 +7,8 @@ Check:
 1. `./n8n_setup.sh verify` on the sandbox host returns `{"status":"ok"}`.
 2. `N8N_SANDBOX_SERVICE_URL` uses the sandbox host's LAN IP and port `3200`, not `sandbox-api` unless n8n is in the same Compose project.
 3. `N8N_SANDBOX_SERVICE_API_KEY` in n8n matches `N8N_SANDBOX_SERVICE_API_KEY` (and `SANDBOX_API_KEYS`) in the sandbox `.env`.
-4. The firewall on the sandbox host lets the Umbrel host reach TCP port 3200.
-5. The labels `app_proxy` and other Umbrel login pages do not protect port 3200. Keep port 3200 on the LAN only.
+4. The firewall on the sandbox host lets the n8n host reach TCP port 3200.
+5. Nothing protects port 3200. Keep port 3200 on the LAN only.
 
 ## n8n Assistant is missing from Instance settings
 
