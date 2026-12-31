@@ -110,6 +110,32 @@ compose() {
   docker compose "$@"
 }
 
+check_config() {
+  local port
+  if [ ! -f compose.yml ]; then
+    echo "Missing compose.yml in $(pwd)." >&2
+    exit 1
+  fi
+  if ! grep -Eq '^[^#]*\$\{SANDBOX_API_PORT(:-[0-9]+)?\}[^#]*:8080' compose.yml; then
+    echo "compose.yml does not use SANDBOX_API_PORT for the sandbox API port." >&2
+    echo "Your copy is old or was edited. Run: git pull" >&2
+    echo "Then run ./n8n_setup.sh up again." >&2
+    exit 1
+  fi
+  port="$(read_env SANDBOX_API_PORT || true)"
+  if [ -z "$port" ]; then
+    echo "$ENV_FILE does not set SANDBOX_API_PORT." >&2
+    echo "Add a line like SANDBOX_API_PORT=18080 (pick a free port) to $ENV_FILE." >&2
+    echo "Then run ./n8n_setup.sh up again." >&2
+    exit 1
+  fi
+  if ! printf '%s\n' "$port" | grep -Eq '^[1-9][0-9]{0,4}$' || [ "$port" -gt 65535 ]; then
+    echo "SANDBOX_API_PORT in $ENV_FILE is not a valid port: $port" >&2
+    echo "Use a number from 1 to 65535, for example 18080." >&2
+    exit 1
+  fi
+}
+
 proc_net_has_port() {
   [ -r "$1" ] || return 1
   awk -v h="$2" 'NR>1 { n=split($2,a,":"); if (toupper(a[n])==h && $4=="0A") found=1 } END { exit(found ? 0 : 1) }' "$1"
@@ -234,6 +260,7 @@ case "$cmd" in
     require_docker
     require_cmd curl
     ensure_env
+    check_config
     check_port
     compose up -d
     wait_for_health
