@@ -88,7 +88,7 @@ Then run this check again. From the n8n host, pass the Docker host IP:
 EOF
 }
 
-if [ -n "$RESOLVED" ] && printf '%s\n' "$RESOLVED" | grep -qxF "$EXPECTED"; then
+if [ -n "$RESOLVED" ] && grep -qxF "$EXPECTED" <<< "$RESOLVED"; then
   echo "OK: $NAME resolves to $EXPECTED."
   exit 0
 fi
