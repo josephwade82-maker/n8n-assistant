@@ -104,3 +104,15 @@ services:
       - sandbox-runner-docker:/var/lib/docker
       - sandbox-runner-pool:/var/lib/sandbox-pool
     restart: unless-stopped
+
+  # Optional web search backend. Start it with: ./n8n_setup.sh search up
+  searxng:
+    image: ghcr.io/searxng/searxng:latest
+    profiles: ["search"]
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-change-me-searxng-secret}
+    ports:
+      - "${SEARXNG_BIND:-127.0.0.1}:${SEARXNG_PORT:-8081}:8080"
+    volumes:
+      - ./searxng-settings.yml:/etc/searxng/settings.yml:ro
+    restart: unless-stopped

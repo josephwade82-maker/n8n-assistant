@@ -9,14 +9,17 @@ ENV_FILE=.env
 
 usage() {
   cat <<'EOF'
-Usage: ./n8n_setup.sh [up|down|status|verify|hosts|logs]
+Usage: ./n8n_setup.sh [up|down|status|verify|hosts|logs|init|search]
 
   up      Create .env if missing, start the sandbox stack, and check it.
   down    Stop and remove the stack. Volumes stay.
   status  Show container status.
-  verify  Check health, runner registration, and disk quota.
+  verify  Check health, runner, disk quota, DNS, API smoke, and limits.
   hosts   Print the DNS or hosts entry for SANDBOX_HOSTNAME.
   logs    Show the last 50 lines of sandbox-api logs.
+  init    Create .env with random secrets and mode 600 if it is missing.
+  search  Start, stop, or check optional SearXNG web search:
+          ./n8n_setup.sh search [up|down|status]
 
 Reads secrets from .env. n8n_setup.sh never prints secret values.
 EOF
@@ -43,7 +46,7 @@ require_docker() {
     return 0
   fi
   echo "Cannot connect to the Docker daemon." >&2
-  if id -nG 2>/dev/null | tr ' ' '\n' | grep -qx docker; then
+  if grep -qx docker <<< "$(id -nG 2>/dev/null | tr ' ' '\n')"; then
     echo "Start Docker (for example: sudo systemctl start docker) and run this script again." >&2
   else
     echo "Your user '$USER' is not in the docker group." >&2
@@ -53,19 +56,40 @@ require_docker() {
   exit 1
 }
 
+ensure_key() {
+  local key="$1" value="$2"
+  if grep -q "^${key}=" "$ENV_FILE"; then
+    return 0
+  fi
+  if [ -s "$ENV_FILE" ] && [ "$(tail -c 1 "$ENV_FILE" | od -An -tx1 | tr -d ' \n')" != "0a" ]; then
+    printf '\n' >> "$ENV_FILE"
+  fi
+  printf '%s=%s\n' "$key" "$value" >> "$ENV_FILE"
+}
+
 ensure_env() {
   if [ -f "$ENV_FILE" ]; then
     echo "Using existing $ENV_FILE."
     if grep -q 'change-me-' "$ENV_FILE"; then
       echo "Warning: $ENV_FILE still has change-me placeholders. Replace them before you use the stack." >&2
     fi
-    return
+    ensure_key SANDBOX_TLS 0
+    ensure_key SANDBOX_API_INTERNAL_PORT 3201
+    ensure_key SEARXNG_BIND 127.0.0.1
+    ensure_key SEARXNG_PORT 8081
+    if ! grep -q '^SEARXNG_SECRET=' "$ENV_FILE"; then
+      ensure_key SEARXNG_SECRET "$(gen_secret)"
+    fi
+    ensure_key VERIFY_SANDBOX_LIMITS 1
+    chmod 600 "$ENV_FILE"
+    return 0
   fi
 
-  local api_key reg_token runner_key
+  local api_key reg_token runner_key searxng_secret
   api_key="$(gen_secret)"
   reg_token="$(gen_secret)"
   runner_key="$(gen_secret)"
+  searxng_secret="$(gen_secret)"
 
   umask 077
   cat > "$ENV_FILE" <<EOF
@@ -73,11 +97,14 @@ ensure_env() {
 SANDBOX_API_BIND=0.0.0.0
 SANDBOX_API_PORT=3200
 SANDBOX_HOSTNAME=vmservice.local
+SANDBOX_TLS=0
+SANDBOX_API_INTERNAL_PORT=3201
 SANDBOX_RUNNER_CAPACITY_TOTAL=1
 SANDBOX_RUNNER_DEFAULT_CPU_PERCENT=200
 SANDBOX_RUNNER_DEFAULT_MEMORY_MB=4096
 SANDBOX_RUNNER_DEFAULT_DISK_QUOTA_MB=4096
 SANDBOX_RUNNER_DISK_QUOTA_POOL_SIZE_GB=6
+VERIFY_SANDBOX_LIMITS=1
 N8N_SANDBOX_VERSION=1.21.0
 SANDBOX_API_KEYS=$api_key
 N8N_SANDBOX_SERVICE_API_KEY=$api_key
@@ -85,6 +112,9 @@ SANDBOX_RUNNER_REGISTRATION_TOKEN=$reg_token
 SANDBOX_API_RUNNER_REGISTRATION_TOKEN=$reg_token
 SANDBOX_API_RUNNER_API_KEY=$runner_key
 SANDBOX_RUNNER_API_KEYS=$runner_key
+SEARXNG_BIND=127.0.0.1
+SEARXNG_PORT=8081
+SEARXNG_SECRET=$searxng_secret
 EOF
   chmod 600 "$ENV_FILE"
   echo "Created $ENV_FILE with new random secrets."
@@ -116,6 +146,24 @@ sandbox_hostname() {
   echo "${name:-vmservice.local}"
 }
 
+sandbox_tls() {
+  local tls
+  tls="$(read_env SANDBOX_TLS || true)"
+  echo "${tls:-0}"
+}
+
+sandbox_scheme() {
+  if [ "$(sandbox_tls)" = "1" ]; then
+    echo "https"
+  else
+    echo "http"
+  fi
+}
+
+sandbox_base_url() {
+  echo "$(sandbox_scheme)://$(sandbox_hostname):$(sandbox_port)"
+}
+
 host_lan_ip() {
   local ip=""
   if command -v ip >/dev/null 2>&1; then
@@ -145,11 +193,15 @@ run_dns_check() {
 }
 
 compose() {
-  docker compose "$@"
+  if [ "$(sandbox_tls)" = "1" ]; then
+    docker compose -f compose.yml -f compose.tls.yml "$@"
+  else
+    docker compose "$@"
+  fi
 }
 
 check_config() {
-  local port
+  local port tls
   if [ ! -f compose.yml ]; then
     echo "Missing compose.yml in $(pwd)." >&2
     exit 1
@@ -167,9 +219,19 @@ check_config() {
     echo "Then run ./n8n_setup.sh up again." >&2
     exit 1
   fi
-  if ! printf '%s\n' "$port" | grep -Eq '^[1-9][0-9]{0,4}$' || [ "$port" -gt 65535 ]; then
+  if ! grep -Eq '^[1-9][0-9]{0,4}$' <<< "$port" || [ "$port" -gt 65535 ]; then
     echo "SANDBOX_API_PORT in $ENV_FILE is not a valid port: $port" >&2
     echo "Use a number from 1 to 65535, for example 3200." >&2
+    exit 1
+  fi
+  tls="$(sandbox_tls)"
+  if [ "$tls" != "0" ] && [ "$tls" != "1" ]; then
+    echo "SANDBOX_TLS in $ENV_FILE must be 0 or 1." >&2
+    exit 1
+  fi
+  if [ "$tls" = "1" ] && { [ ! -f compose.tls.yml ] || [ ! -f caddy/Caddyfile ]; }; then
+    echo "SANDBOX_TLS=1 needs compose.tls.yml and caddy/Caddyfile." >&2
+    echo "Run: git pull" >&2
     exit 1
   fi
 }
@@ -188,7 +250,7 @@ port_in_use() {
     fi
   fi
   if command -v lsof >/dev/null 2>&1; then
-    if lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null | grep -q .; then
+    if [ -n "$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null || true)" ]; then
       return 0
     fi
     return 1
@@ -206,15 +268,27 @@ port_in_use() {
   return 1
 }
 
-check_port() {
-  local host port url resp
+probe_health() {
+  local timeout="${1:-3}" host port hostname
   host="$(sandbox_host)"
   port="$(sandbox_port)"
-  url="http://$host:$port/healthz"
-  resp=""
-  if command -v curl >/dev/null 2>&1; then
-    resp="$(curl -sS --max-time 3 "$url" 2>/dev/null | tr -d '[:space:]' || true)"
+  hostname="$(sandbox_hostname)"
+  if ! command -v curl >/dev/null 2>&1; then
+    return 0
   fi
+  if [ "$(sandbox_scheme)" = "https" ]; then
+    # Local check for the Caddy local CA. Use the public hostname for TLS SNI.
+    curl -ksS --max-time "$timeout" --resolve "$hostname:$port:$host" \
+      "https://$hostname:$port/healthz" 2>/dev/null | tr -d '[:space:]' || true
+  else
+    curl -sS --max-time "$timeout" "http://$host:$port/healthz" 2>/dev/null | tr -d '[:space:]' || true
+  fi
+}
+
+check_port() {
+  local port resp
+  port="$(sandbox_port)"
+  resp="$(probe_health 3)"
   if [ "$resp" = '{"status":"ok"}' ]; then
     return 0
   fi
@@ -232,22 +306,17 @@ check_port() {
 
 verify() {
   require_cmd curl
-  local host port url health api_logs runner_logs
-  host="$(sandbox_host)"
-  port="$(sandbox_port)"
-  url="http://$host:$port/healthz"
+  local url health api_logs runner_logs rc limits
+  url="$(sandbox_base_url)/healthz"
 
   echo "Checking $url ..."
-  if ! health="$(curl -fsS --max-time 10 "$url" | tr -d '[:space:]')"; then
-    echo "Sandbox API is not healthy yet. Check: docker compose logs sandbox-api" >&2
+  health="$(probe_health 10)"
+  if [ "$health" != '{"status":"ok"}' ]; then
+    echo "Sandbox API is not healthy at $url (got '${health:-no reply}')." >&2
+    echo "Check: ./n8n_setup.sh logs" >&2
     exit 1
   fi
   echo "Sandbox API: $health"
-  if [ "$health" != '{"status":"ok"}' ]; then
-    echo "Unexpected health response. Check the sandbox-api container." >&2
-    echo "If another app uses port $port, set SANDBOX_API_PORT=<free-port> in .env and run up again." >&2
-    exit 1
-  fi
 
   if ! command -v docker >/dev/null 2>&1; then
     echo "Runner checks: skipped (docker command not found)." >&2
@@ -268,31 +337,63 @@ verify() {
   fi
 
   run_dns_check
+
+  if [ -f smoke_test.sh ]; then
+    set +e
+    bash ./smoke_test.sh --skip-dns
+    rc=$?
+    set -e
+    case "$rc" in
+      0) ;;
+      3) echo "API smoke test: skipped (no free sandbox capacity)." >&2 ;;
+      *)
+        echo "API smoke test: FAILED." >&2
+        exit 1
+        ;;
+    esac
+  fi
+
+  limits="${VERIFY_SANDBOX_LIMITS:-$(read_env VERIFY_SANDBOX_LIMITS || true)}"
+  limits="${limits:-1}"
+  if [ "$limits" = "1" ] && [ -f verify_limits.sh ]; then
+    set +e
+    bash ./verify_limits.sh
+    rc=$?
+    set -e
+    case "$rc" in
+      0) ;;
+      3) echo "Sandbox limits check: skipped (no free sandbox capacity)." >&2 ;;
+      *)
+        echo "Sandbox limits check: FAILED." >&2
+        exit 1
+        ;;
+    esac
+  fi
 }
 
 wait_for_health() {
   require_cmd curl
-  local host port url i health
-  host="$(sandbox_host)"
-  port="$(sandbox_port)"
-  url="http://$host:$port/healthz"
+  local url i health
+  url="$(sandbox_base_url)/healthz"
   echo "Waiting for sandbox API at $url ..."
   for i in $(seq 1 60); do
-    if health="$(curl -fsS --max-time 3 "$url" 2>/dev/null | tr -d '[:space:]')" && [ "$health" = '{"status":"ok"}' ]; then
+    health="$(probe_health 3)"
+    if [ "$health" = '{"status":"ok"}' ]; then
       echo "Sandbox API is healthy."
       return 0
     fi
     sleep 2
   done
   echo "Sandbox API did not become healthy in 120 seconds. Check: ./n8n_setup.sh logs" >&2
-  echo "If another app uses port $port, set SANDBOX_API_PORT=<free-port> in .env and run up again." >&2
+  echo "If another app uses port $(sandbox_port), set SANDBOX_API_PORT=<free-port> in .env and run up again." >&2
   exit 1
 }
 
 wait_for_runner() {
-  local i
+  local i=0
   echo "Waiting for the sandbox runner to register ..."
-  for i in $(seq 1 90); do
+  while [ "$i" -lt 90 ]; do
+    i=$((i + 1))
     if compose logs sandbox-api 2>/dev/null | grep -ci 'runner registered' >/dev/null; then
       echo "Sandbox runner is registered."
       return 0
@@ -316,6 +417,7 @@ case "$cmd" in
     wait_for_health
     wait_for_runner
     verify
+    base_url="$(sandbox_base_url)"
     cat <<EOF
 
 Next steps for your remote n8n instance:
@@ -324,19 +426,25 @@ Next steps for your remote n8n instance:
        N8N_INSTANCE_AI_ENABLED=false
        N8N_INSTANCE_AI_SANDBOX_ENABLED=true
        N8N_INSTANCE_AI_SANDBOX_PROVIDER=n8n-sandbox
-       N8N_SANDBOX_SERVICE_URL=http://$(sandbox_hostname):$(sandbox_port)
+       N8N_SANDBOX_SERVICE_URL=$base_url
        N8N_SANDBOX_SERVICE_API_KEY=<value of N8N_SANDBOX_SERVICE_API_KEY in .env>
        N8N_INSTANCE_AI_MODEL=<provider/model>
        N8N_INSTANCE_AI_MODEL_API_KEY=<your model API key>
   3. Restart n8n.
-  4. Import workflows/n8n_sandbox_health.json. Set the Header Auth credential
-     (X-Api-Key) to N8N_SANDBOX_SERVICE_API_KEY. Run it. The reply must be
-     {"status":"ok"}.
+  4. Import workflows/n8n_sandbox_health.json. Set the URL to $base_url/healthz
+     and set the Header Auth credential (X-Api-Key) to
+     N8N_SANDBOX_SERVICE_API_KEY. Run it. The reply must be {"status":"ok"}.
   5. Set N8N_INSTANCE_AI_ENABLED=true (or remove it), restart n8n, and finish
      the prompts in n8n > Instance settings > Assistant.
   6. Never expose port $(sandbox_port) or the sandbox runner to the internet.
-Use ./n8n_setup.sh verify after changes.
 EOF
+    if [ "$(sandbox_tls)" = "1" ]; then
+      cat <<'EOF'
+  7. TLS is on. Trust the Caddy local root certificate on the n8n host and set
+     NODE_EXTRA_CA_CERTS there. See README.md, section "TLS with Caddy".
+EOF
+    fi
+    echo "Use ./n8n_setup.sh verify after changes."
     ;;
   down)
     require_docker
@@ -356,6 +464,42 @@ EOF
   logs)
     require_docker
     compose logs --tail=50 sandbox-api
+    ;;
+  init)
+    ensure_env
+    ;;
+  search)
+    require_docker
+    ensure_env
+    sub="${2:-up}"
+    case "$sub" in
+      up)
+        compose --profile search up -d searxng
+        bind="$(read_env SEARXNG_BIND || true)"
+        bind="${bind:-127.0.0.1}"
+        port="$(read_env SEARXNG_PORT || true)"
+        port="${port:-8081}"
+        echo "SearXNG is starting on host port $port."
+        case "$bind" in
+          127.0.0.1|localhost)
+            echo "SEARXNG_BIND is $bind, so a remote n8n host cannot connect." >&2
+            echo "Set SEARXNG_BIND to this host's LAN IP (or 0.0.0.0) in .env, then run this command again." >&2
+            ;;
+        esac
+        echo "In n8n, set N8N_INSTANCE_AI_SEARXNG_URL=http://$(sandbox_hostname):$port"
+        echo "Allow TCP port $port only from the n8n host in the firewall."
+        ;;
+      down)
+        compose --profile search stop searxng
+        ;;
+      status)
+        compose --profile search ps searxng
+        ;;
+      *)
+        echo "Usage: ./n8n_setup.sh search [up|down|status]" >&2
+        exit 2
+        ;;
+    esac
     ;;
   -h|--help|help)
     usage
