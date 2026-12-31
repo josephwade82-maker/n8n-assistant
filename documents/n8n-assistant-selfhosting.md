@@ -24,7 +24,7 @@ Do not run the bundled sandbox on the WO4 with Ollama. The WO4 has 8 GB system R
 ```text
 N8N_INSTANCE_AI_SANDBOX_ENABLED=true
 N8N_INSTANCE_AI_SANDBOX_PROVIDER=n8n-sandbox
-N8N_SANDBOX_SERVICE_URL=http://<sandbox-host>:8080
+N8N_SANDBOX_SERVICE_URL=http://<sandbox-host>:3200
 N8N_SANDBOX_SERVICE_API_KEY=<matches SANDBOX_API_KEYS on the sandbox API>
 ```
 
@@ -62,7 +62,7 @@ Do not store current secret values in a collection or document. Keep them in app
 ## Checks
 
 ```sh
-curl http://<sandbox-host>:8080/healthz
+curl http://<sandbox-host>:3200/healthz
 docker compose logs sandbox-api | grep -i runner
 ```
 

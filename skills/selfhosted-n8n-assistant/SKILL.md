@@ -18,7 +18,7 @@ Use these rules when you configure or check n8n Assistant on a self-hosted n8n i
 - The Compose runner (`sandbox-runner-1`) is privileged and runs Docker-in-Docker. Treat it as root on its host.
 - Run the sandbox stack on a separate Linux host or VM with Docker Compose v2, at least 4 GB RAM, and 2 vCPUs.
 - Do not run the sandbox runner on the WO4 with Ollama and other apps. It has 8 GB RAM shared with the GPU and needs a dedicated host.
-- Never expose the sandbox runner or the sandbox API to the internet. Allow port 8080 only from the n8n host on the LAN.
+- Never expose the sandbox runner or the sandbox API to the internet. Allow port 3200 only from the n8n host on the LAN.
 - Do not put the model API key in the sandbox `.env`. Keep it in n8n app settings or the Assistant settings page.
 
 ## Environment values
@@ -29,7 +29,7 @@ The n8n side needs:
 N8N_INSTANCE_AI_ENABLED=true
 N8N_INSTANCE_AI_SANDBOX_ENABLED=true
 N8N_INSTANCE_AI_SANDBOX_PROVIDER=n8n-sandbox
-N8N_SANDBOX_SERVICE_URL=http://<sandbox-host-LAN-IP>:8080
+N8N_SANDBOX_SERVICE_URL=http://<sandbox-host-LAN-IP>:3200
 N8N_SANDBOX_SERVICE_API_KEY=<same value as SANDBOX_API_KEYS in sandbox .env>
 N8N_INSTANCE_AI_MODEL=anthropic/claude-sonnet-5-5
 N8N_INSTANCE_AI_MODEL_API_KEY=<model provider API key>
@@ -46,7 +46,7 @@ Do not merge two different `N8N_FEATURE_FLAG_OVERRIDES` values. Put all flags in
 
 ## Checks
 
-- Sandbox health: `curl http://<sandbox-host>:8080/healthz` returns `{"status":"ok"}`.
+- Sandbox health: `curl http://<sandbox-host>:3200/healthz` returns `{"status":"ok"}`.
 - Runner registration: `docker compose logs sandbox-api` shows the runner.
 - n8n can reach the sandbox URL from inside the n8n container. `umbrel.local` does not work inside a container.
 - The sandbox API key in n8n matches `SANDBOX_API_KEYS` in the sandbox `.env`.

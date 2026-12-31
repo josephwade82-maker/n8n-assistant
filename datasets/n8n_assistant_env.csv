@@ -6,7 +6,7 @@ N8N_INSTANCE_AI_MODEL_URL,http://<host>:<port>/v1,"Only for a custom OpenAI-comp
 N8N_INSTANCE_AI_MODEL_API_FORMAT,chat,"Use chat when gateway lacks Responses API"
 N8N_INSTANCE_AI_SANDBOX_ENABLED,true,"Required for Assistant code execution"
 N8N_INSTANCE_AI_SANDBOX_PROVIDER,n8n-sandbox,"Self-hosted sandbox service"
-N8N_SANDBOX_SERVICE_URL,http://<sandbox-host>:8080,"Must be reachable from the n8n container"
+N8N_SANDBOX_SERVICE_URL,http://<sandbox-host>:3200,"Must be reachable from the n8n container"
 N8N_SANDBOX_SERVICE_API_KEY,<same-as-SANDBOX_API_KEYS>,"Keep secret"
 N8N_INSTANCE_AI_SEARXNG_URL,http://<sandbox-host>:8081,"Optional web search"
 INSTANCE_AI_BRAVE_SEARCH_API_KEY,<brave-key>,"Optional; no N8N_ prefix"
