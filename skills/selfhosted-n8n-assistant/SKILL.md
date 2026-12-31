@@ -48,7 +48,7 @@ Do not merge two different `N8N_FEATURE_FLAG_OVERRIDES` values. Put all flags in
 
 - Sandbox health: `curl http://<sandbox-host>:3200/healthz` returns `{"status":"ok"}`.
 - Runner registration: `docker compose logs sandbox-api` shows the runner.
-- n8n can reach the sandbox URL from inside the n8n container. `umbrel.local` does not work inside a container.
+- n8n can reach the sandbox URL from inside its container. Local names such as `umbrel.local` do not work inside a container.
 - The sandbox API key in n8n matches `SANDBOX_API_KEYS` in the sandbox `.env`.
 - Sign in as owner or admin, then open **Instance settings > Assistant** and finish the prompts. Send a test message from a project.
 

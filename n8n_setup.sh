@@ -268,8 +268,8 @@ case "$cmd" in
     verify
     cat <<EOF
 
-Next steps for the n8n app on Umbrel:
-  1. In the n8n app settings, add these custom environment variables:
+Next steps for your n8n instance:
+  1. In the n8n instance settings, add these custom environment variables:
        N8N_INSTANCE_AI_ENABLED=false
        N8N_INSTANCE_AI_SANDBOX_ENABLED=true
        N8N_INSTANCE_AI_SANDBOX_PROVIDER=n8n-sandbox
@@ -277,7 +277,7 @@ Next steps for the n8n app on Umbrel:
        N8N_SANDBOX_SERVICE_API_KEY=<value of N8N_SANDBOX_SERVICE_API_KEY in .env>
        N8N_INSTANCE_AI_MODEL=<provider/model>
        N8N_INSTANCE_AI_MODEL_API_KEY=<your model API key>
-  2. Restart the n8n app.
+  2. Restart n8n.
   3. Before you enable n8n Assistant, import workflows/n8n_sandbox_health.json,
      set the URL and Header Auth credential, and run it. The reply must be
      {"status":"ok"}.
