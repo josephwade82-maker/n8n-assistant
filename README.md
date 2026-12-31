@@ -26,6 +26,7 @@ https://docs.n8n.io/deploy/host-n8n/configure-n8n/set-up-n8n-assistant
 | `compose.yml` | Sandbox stack: `sandbox-certs`, `sandbox-api`, and `sandbox-runner-1`. |
 | `.env.example` | Example settings and secrets. The script generates a real `.env`; `.env` is ignored by Git. |
 | `n8n_setup.sh` | Creates `.env`, starts the stack, checks health and disk quota, and prints the n8n settings. |
+| `check_dns.sh` | Checks that `vmservice.local` resolves to the Docker host's LAN IP and prints the exact DNS or hosts fix if it does not. |
 | `workflows/n8n_sandbox_health.json` | Optional n8n workflow that checks `http://vmservice.local:3200/healthz` from n8n. |
 | `documents/` | Self-hosting reference and troubleshooting. |
 | `skills/selfhosted-n8n-assistant/SKILL.md` | Agent skill with the sandbox rules. |
@@ -60,6 +61,24 @@ Point `vmservice.local` to the Docker host's LAN IP:
 Then allow TCP port `3200` in the Docker host firewall only from the n8n
 host's LAN IP. Do not forward port `3200` on your router.
 
+Check the name on the Docker host:
+
+```sh
+chmod +x check_dns.sh
+./check_dns.sh
+```
+
+It prints `OK` when `vmservice.local` resolves to the host's LAN IP. If the
+name is missing or points to the wrong IP, it prints the exact fixes: the LAN
+DNS A record, the `/etc/hosts` line for the n8n host, and the `extra_hosts`
+setting for a containerized n8n.
+
+To check from the n8n host, pass the Docker host's LAN IP:
+
+```sh
+./check_dns.sh vmservice.local <docker-host-LAN-IP>
+```
+
 ## 2. Start the stack
 
 On the Docker host:
@@ -67,7 +86,7 @@ On the Docker host:
 ```sh
 git clone https://github.com/josephwade82-maker/n8n-assistant.git
 cd n8n-assistant
-chmod +x n8n_setup.sh
+chmod +x n8n_setup.sh check_dns.sh
 ./n8n_setup.sh up
 ```
 
@@ -81,7 +100,8 @@ The script:
 5. Starts `sandbox-certs`, `sandbox-api`, and `sandbox-runner-1`.
 6. Waits for `http://127.0.0.1:3200/healthz` to return `{"status":"ok"}`.
 7. Waits up to 3 minutes for the runner to register.
-8. Checks the runner disk quota and prints the DNS record to add.
+8. Checks the runner disk quota and checks that `vmservice.local` resolves to
+   the host's LAN IP. It prints the exact fix if it does not.
 9. Prints the n8n environment variables. It never prints secret values.
 
 If another app uses port `3200`, set another free port in `.env`:
@@ -217,10 +237,15 @@ A new `.env` gets new random API keys. Copy the new
 ## What was checked
 
 - The Compose file passed `docker compose config` with `.env.example`.
-- `n8n_setup.sh` passed `bash -n`.
+- `n8n_setup.sh` and `check_dns.sh` passed `bash -n`.
+- I tested `check_dns.sh` with a fake `getent` for three cases: correct IP
+  (exit 0), missing name (exit 1 with the exact fixes), and wrong IP (exit 1
+  with the exact fixes). I also tested it with a wrong IP and the host's real
+  LAN IP on this workspace.
 - I ran `up`, `verify`, `hosts`, `status`, and `down` in a temp copy with a
   fake `docker` command and a local health server on port 3200. `.env` had
   mode `600` and random secrets. No secret value appeared in the output.
 - Not checked here: the stack on your real host, real XFS disk-quota
   enforcement, DNS resolution of `vmservice.local`, a live n8n instance, and a
-  live sandbox create. Run `./n8n_setup.sh verify` on the host.
+  live sandbox create. Run `./check_dns.sh` and `./n8n_setup.sh verify` on the
+  host.
