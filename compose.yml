@@ -48,7 +48,7 @@ services:
       # LAN-only API for n8n. Never publish this on the internet.
       # Default 0.0.0.0 lets an Umbrel n8n app connect over the LAN.
       # Set SANDBOX_API_BIND in .env to a LAN IP or 127.0.0.1 to narrow it.
-      # Host port for n8n (default 3200). The container port stays 8080.
+      # Host port for n8n (default 3200).
       - "${SANDBOX_API_BIND:-0.0.0.0}:${SANDBOX_API_PORT:-3200}:8080"
     volumes:
       - sandbox-tls:/tls:ro
