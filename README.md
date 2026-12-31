@@ -11,10 +11,63 @@ The host publishes TCP port `3200` for the sandbox API. Docker does not publish
 a DNS name to other machines. You must map `vmservice.local` to the Docker
 host's LAN IP in DNS, or in a hosts file on the n8n host.
 
-The bundled Docker runner creates a sandbox container per session. It does not
-create a full virtual machine. This setup gives each sandbox 2 CPU cores,
-4 GB RAM, and a 4 GB writable disk. For real virtual machines, see the
-Firecracker or Kubernetes/Sysbox options in the official n8n docs.
+## Containers or a real VM
+
+This repo's `compose.yml` uses the **Docker runner**. It creates one sandbox
+**container** per session. It does not create a virtual machine. The container
+gets 2 CPU cores, 4 GB RAM, and a 4 GB writable disk from `.env`. The official
+n8n docs list this bundled Docker runner for development and testing only,
+because `sandbox-runner-1` runs with `privileged: true`.
+
+For a **real virtual machine** per sandbox, use the official **Firecracker
+runner**. Each sandbox is a Firecracker microVM. Set the size when you build
+the golden snapshot and root filesystem:
+
+```sh
+# Build the root filesystem with a 4 GB disk
+sudo env FIRECRACKER_CI_VMLINUX="$FIRECRACKER_CI_VMLINUX" \
+  SANDBOX_IMAGE="$SANDBOX_IMAGE" FIRECRACKER_ROOTFS_SIZE_MB=4096 \
+  TEMPLATE_DIR=/srv/firecracker/template \
+  ./scripts/build-rootfs-template.sh
+
+# Build the golden snapshot with 2 vCPUs and 4 GB RAM
+sudo env VCPUS=2 MEM_MIB=4096 ./scripts/create-golden-snapshot.sh \
+  --kernel /srv/firecracker/template/vmlinux \
+  --ext4 /srv/firecracker/template/rootfs.ext4 \
+  --daemon-bin ./bin/sandbox-daemon \
+  --out /srv/firecracker/snapshots
+```
+
+The host needs Ubuntu 24.04 (amd64), `/dev/kvm`, kernel 5.16 or later, root,
+and at least 12 GB RAM for one 4 GB VM. The Firecracker runner is not in
+`compose.yml`. Follow the official quickstart:
+https://github.com/n8n-io/n8n-sandbox-service/blob/main/docs/quickstart-firecracker-linux.md
+
+For the **Sysbox** option (n8n-recommended for self-hosted production), use
+Kubernetes with a dedicated Sysbox node pool. Sysbox gives stronger isolation
+and does not need `privileged: true`, but each sandbox is still a container,
+not a virtual machine. Set 2 CPU cores, 4 GB RAM, and a 4 GB disk in the Helm
+values:
+
+```yaml
+runner:
+  isolation: sysbox
+  config:
+    capacityTotal: "1"
+    defaultMemoryMb: "4096"
+    defaultCpuPercent: "200"
+    defaultDiskQuotaMb: "4096"
+    diskQuotaPoolSizeGb: "6"
+```
+
+It needs Kubernetes 1.32 to 1.35 and a dedicated Ubuntu worker node pool with
+Sysbox (at least 4 CPUs and 4 GB RAM per node). Follow the official quickstart:
+https://github.com/n8n-io/n8n-sandbox-service/blob/main/docs/quickstart-k8s.md
+
+See `documents/real-vm-options.md` for the full Firecracker and Sysbox steps.
+The scripts and `vmservice.local:3200` steps in this repo manage the Docker
+runner stack only. For Firecracker or Sysbox, point n8n at the API URL from
+that setup.
 
 Official guide:
 https://docs.n8n.io/deploy/host-n8n/configure-n8n/set-up-n8n-assistant
@@ -28,7 +81,7 @@ https://docs.n8n.io/deploy/host-n8n/configure-n8n/set-up-n8n-assistant
 | `n8n_setup.sh` | Creates `.env`, starts the stack, checks health and disk quota, and prints the n8n settings. |
 | `check_dns.sh` | Checks that `vmservice.local` resolves to the Docker host's LAN IP and prints the exact DNS or hosts fix if it does not. |
 | `workflows/n8n_sandbox_health.json` | Optional n8n workflow that checks `http://vmservice.local:3200/healthz` from n8n. |
-| `documents/` | Self-hosting reference and troubleshooting. |
+| `documents/` | Self-hosting reference, real VM options (Firecracker and Sysbox), and troubleshooting. |
 | `skills/selfhosted-n8n-assistant/SKILL.md` | Agent skill with the sandbox rules. |
 
 ## Host requirements
