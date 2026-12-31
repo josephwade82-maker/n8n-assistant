@@ -73,6 +73,7 @@ https://docs.n8n.io/deploy/host-n8n/configure-n8n/set-up-n8n-assistant
 | `check_dns.sh` | Checks that `vmservice.local` resolves to the Docker host's LAN IP and prints the exact DNS or hosts fix if it does not. |
 | `smoke_test.sh` | End-to-end API test: health, create sandbox, run a command, delete sandbox. |
 | `verify_limits.sh` | Creates a temporary sandbox and proves 2 CPU cores, 4 GB RAM, and a 4 GB disk limit. |
+| `host_report.sh` | Runs `verify`, `smoke_test.sh`, and `verify_limits.sh`, redacts secrets, and saves a timestamped log in `reports/`. |
 | `backup.sh` | Stops the stack and backs up or restores the sandbox Docker volumes. |
 | `watchdog.sh`, `deploy/` | Health, runner, disk-quota, and free-disk check, plus systemd service and timer units. |
 | `firewall-ufw.sh` | Allows TCP port 3200 only from the n8n host IP with UFW. |
@@ -149,7 +150,7 @@ On the Docker host:
 ```sh
 git clone https://github.com/josephwade82-maker/n8n-assistant.git
 cd n8n-assistant
-chmod +x n8n_setup.sh check_dns.sh smoke_test.sh verify_limits.sh backup.sh watchdog.sh firewall-ufw.sh
+chmod +x n8n_setup.sh check_dns.sh smoke_test.sh verify_limits.sh host_report.sh backup.sh watchdog.sh firewall-ufw.sh
 ./n8n_setup.sh up
 ```
 
@@ -187,6 +188,20 @@ Check the stack at any time:
 ./n8n_setup.sh hosts
 ./n8n_setup.sh logs
 ```
+
+To save the check results for sharing, run:
+
+```sh
+./host_report.sh
+```
+
+It runs `./n8n_setup.sh verify`, `./smoke_test.sh`, and `./verify_limits.sh`.
+It saves the output, exit codes, host name, and kernel to
+`reports/host-report-YYYYMMDD-HHMMSS.log` with mode `600`. It replaces secret
+values from `.env` and auth header values with `[REDACTED]`. The `reports/`
+folder is ignored by Git. Review the file before you share it: it can contain
+host IPs and names. Add the `OK` and `Sandbox limits` lines to the README
+"What was checked" list.
 
 Stop it with `./n8n_setup.sh down`. Named volumes stay. `./n8n_setup.sh init`
 creates `.env` only, without starting containers.
@@ -631,17 +646,17 @@ into n8n. Run `chmod +x` on the new scripts listed in section 2.
 Checked in the build workspace on 2026-12-31:
 
 - `bash -n` and ShellCheck 0.12.0 passed on `n8n_setup.sh`, `check_dns.sh`,
-  `smoke_test.sh`, `verify_limits.sh`, `backup.sh`, `watchdog.sh`,
-  `firewall-ufw.sh`, `firecracker/setup-firecracker.sh`, and
+  `smoke_test.sh`, `verify_limits.sh`, `host_report.sh`, `backup.sh`,
+  `watchdog.sh`, `firewall-ufw.sh`, `firecracker/setup-firecracker.sh`, and
   `tests/test_scripts.sh`.
 - `docker compose config` passed for `compose.yml`, the TLS overlay, the
   `search` profile, and `firecracker/compose.api.yml` with `.env.example`.
 - `workflows/n8n_sandbox_health.json` is valid JSON.
 - `bash tests/test_scripts.sh` passed: DNS fix output, `init`, `up`, `verify`,
   the live limits check against a mock API, `smoke_test.sh`,
-  `verify_limits.sh`, `watchdog.sh`, `backup.sh` and `restore.sh` with a fake
-  Docker helper, and the Firecracker dry run. It also confirmed `.env` mode
-  `600` and no API key in script output.
+  `verify_limits.sh`, `host_report.sh` redaction and log output, `watchdog.sh`,
+  `backup.sh` and `restore.sh` with a fake Docker helper, and the Firecracker
+  dry run. It also confirmed `.env` mode `600` and no API key in script output.
 - `check_dns.sh` was tested earlier with fake `getent` for correct, missing,
   and wrong IP cases.
 
@@ -657,6 +672,7 @@ on the target host, and no n8n instance:
 - The Firecracker setup itself (root, KVM, XFS, downloads, snapshot build and
   systemd runner). Only the dry run and the API Compose config were checked.
 
-Run `./n8n_setup.sh verify`, `./smoke_test.sh`, and the n8n health workflow on
-the real hosts to confirm them. Report results, and fix any host-specific
-issue before you turn on Assistant.
+Run `./host_report.sh` and the n8n health workflow on the real hosts to confirm
+them. `./host_report.sh` runs `./n8n_setup.sh verify`, `./smoke_test.sh`, and
+`./verify_limits.sh`, and saves a redacted log in `reports/`. Share the log,
+and fix any host-specific issue before you turn on Assistant.
