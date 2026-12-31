@@ -187,9 +187,9 @@ the bind, or to `127.0.0.1` if n8n runs on the same host. Keep the sandbox API
 port closed on your router and allow it in the host firewall only from the
 Umbrel IP.
 
-The default host port is `3200`. n8n uses this host port. The container still
-listens on port `8080` inside Docker. If another app on the Docker host uses
-port `3200`, set another port in `.env` and run `up` again:
+The default host port is `3200`. n8n uses this host port. If another app on
+the Docker host uses port `3200`, set another free port in `.env` and run `up`
+again:
 
 ```text
 SANDBOX_API_PORT=3200
@@ -350,7 +350,7 @@ Also check:
 | Problem | Fix |
 | --- | --- |
 | `permission denied ... /var/run/docker.sock` | Your user cannot use Docker. Run `sudo usermod -aG docker $USER`, log out and sign in again, then run `./n8n_setup.sh up`. If you already ran the script with `sudo`, first clean up root-owned files and old containers (see step 1). |
-| Port 3200 is used by another app | A non-sandbox reply such as `{"status":"expired","lastHeartbeat":...}` comes from another app (for example code-server), not the sandbox API. Set `SANDBOX_API_PORT=18080` (or another free port) in `.env`, then run `./n8n_setup.sh up`. Use the same port in n8n. |
+| Port 3200 is used by another app | A non-sandbox reply such as `{"status":"expired","lastHeartbeat":...}` comes from another app (for example code-server), not the sandbox API. Set `SANDBOX_API_PORT` to another free port in `.env`, then run `./n8n_setup.sh up`. Use the same port in n8n. |
 | `.env does not set SANDBOX_API_PORT` | Add a line `SANDBOX_API_PORT=3200` (or another free port) to `.env`, then run `./n8n_setup.sh up` again. |
 | `compose.yml does not use SANDBOX_API_PORT` | Your `compose.yml` is old or edited. Run `git pull`, then run `./n8n_setup.sh up` again. |
 | `ENOTFOUND umbrel.local` in n8n | n8n is in a container. Use `http://wo4-ollama_ollama_1:11434`, not `umbrel.local`. |
