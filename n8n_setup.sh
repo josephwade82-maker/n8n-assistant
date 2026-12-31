@@ -110,19 +110,58 @@ compose() {
   docker compose "$@"
 }
 
+proc_net_has_port() {
+  [ -r "$1" ] || return 1
+  awk -v h="$2" 'NR>1 { n=split($2,a,":"); if (toupper(a[n])==h && $4=="0A") found=1 } END { exit(found ? 0 : 1) }' "$1"
+}
+
+port_in_use() {
+  local port="$1" hex out
+  if command -v ss >/dev/null 2>&1; then
+    if out="$(ss -H -ltn "sport = :$port" 2>/dev/null)"; then
+      [ -n "$out" ] && return 0
+      return 1
+    fi
+  fi
+  if command -v lsof >/dev/null 2>&1; then
+    if lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null | grep -q .; then
+      return 0
+    fi
+    return 1
+  fi
+  if command -v netstat >/dev/null 2>&1; then
+    if netstat -ltn 2>/dev/null | awk -v p=":$port" 'NR>2 && $4 ~ (p "$") { found=1 } END { exit(found ? 0 : 1) }'; then
+      return 0
+    fi
+    return 1
+  fi
+  hex="$(printf '%04X' "$port")"
+  if proc_net_has_port /proc/net/tcp "$hex" || proc_net_has_port /proc/net/tcp6 "$hex"; then
+    return 0
+  fi
+  return 1
+}
+
 check_port() {
   local host port url resp
   host="$(sandbox_host)"
   port="$(sandbox_port)"
   url="http://$host:$port/healthz"
-  if ! command -v curl >/dev/null 2>&1; then
+  resp=""
+  if command -v curl >/dev/null 2>&1; then
+    resp="$(curl -sS --max-time 3 "$url" 2>/dev/null | tr -d '[:space:]' || true)"
+  fi
+  if [ "$resp" = '{"status":"ok"}' ]; then
     return 0
   fi
-  if resp="$(curl -sS --max-time 3 "$url" 2>/dev/null | tr -d '[:space:]')" && [ -n "$resp" ] && [ "$resp" != '{"status":"ok"}' ]; then
-    echo "Port $port on this host already answers, but not as the n8n sandbox API." >&2
-    echo "Response: ${resp:0:120}" >&2
-    echo "Another service uses port $port (for example code-server)." >&2
-    echo "Set SANDBOX_API_PORT=<free-port> in .env, then run ./n8n_setup.sh up again." >&2
+  if port_in_use "$port" || [ -n "$resp" ]; then
+    echo "Port $port is already in use on this host, or another app answers on it." >&2
+    if [ -n "$resp" ]; then
+      echo "Reply from port $port: ${resp:0:120}" >&2
+    fi
+    echo "Find the process: sudo ss -ltnp 'sport = :$port'" >&2
+    echo "or: sudo lsof -iTCP:$port -sTCP:LISTEN -P -n" >&2
+    echo "Stop that process, or set SANDBOX_API_PORT=<free-port> in .env and run ./n8n_setup.sh up again." >&2
     exit 1
   fi
 }
