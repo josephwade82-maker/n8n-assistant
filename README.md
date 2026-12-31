@@ -99,6 +99,64 @@ sudo usermod -aG docker $USER
 
 Copy this `n8n-assistant` folder to that host.
 
+#### If you already ran the script with `sudo`
+
+A `sudo` run can leave `.env` owned by `root`. Your user then cannot read
+it, and the script uses wrong defaults or fails. Clean up the old run before
+you start the stack without `sudo`.
+
+1. Stop the stack from the same folder you used with `sudo`:
+
+   ```sh
+   sudo ./n8n_setup.sh down
+   ```
+
+   This removes the containers. The Docker volumes stay.
+
+2. Find files in this folder that your user does not own:
+
+   ```sh
+   find . -not -user "$USER" -ls
+   ```
+
+   A common result is `.env` owned by `root`. Give your user ownership of the
+   clone folder:
+
+   ```sh
+   sudo chown -R "$USER:$USER" .
+   ```
+
+   Run this only in the `n8n-assistant` folder. Do not run it on other
+   folders.
+
+3. Check for old containers from this stack:
+
+   ```sh
+   docker ps -a --filter label=com.docker.compose.project=n8n-sandbox
+   ```
+
+   If old containers remain, remove them:
+
+   ```sh
+   docker compose down --remove-orphans
+   ```
+
+   Containers belong to the Docker daemon, not to your Linux user. You can
+   remove them as your user after you fix Docker access. Do not change files
+   under `/var/lib/docker`.
+
+4. Check that `.env` is owned by you and has mode `600`:
+
+   ```sh
+   ls -l .env
+   ```
+
+5. Start the stack without `sudo`:
+
+   ```sh
+   ./n8n_setup.sh up
+   ```
+
 ### 2. Start the sandbox stack
 
 ```sh
@@ -288,7 +346,7 @@ Also check:
 
 | Problem | Fix |
 | --- | --- |
-| `permission denied ... /var/run/docker.sock` | Your user cannot use Docker. Run `sudo usermod -aG docker $USER`, log out and sign in again, then run `./n8n_setup.sh up`. |
+| `permission denied ... /var/run/docker.sock` | Your user cannot use Docker. Run `sudo usermod -aG docker $USER`, log out and sign in again, then run `./n8n_setup.sh up`. If you already ran the script with `sudo`, first clean up root-owned files and old containers (see step 1). |
 | Port 8080 is used by another app | A non-sandbox reply such as `{"status":"expired","lastHeartbeat":...}` comes from code-server, not the sandbox API. Set `SANDBOX_API_PORT=18080` (or another free port) in `.env`, then run `./n8n_setup.sh up`. Use the same port in n8n. |
 | `ENOTFOUND umbrel.local` in n8n | n8n is in a container. Use `http://wo4-ollama_ollama_1:11434`, not `umbrel.local`. |
 | Sandbox is not healthy | Run `./n8n_setup.sh logs`. Check `.env` has no `change-me-` values. Wait for `sandbox-certs` to finish. |
@@ -349,7 +407,7 @@ Also check:
   `runner registered` in the `sandbox-api` logs.
 - After these fixes, in that VM: `up` exited 0, `sandbox-api` was healthy, the
   runner registered and showed `"healthy":true` in `GET /admin/runners`, and
-  `GET /sandboxes` returned 200 with the key and 401 without a key or with a
+  `GET /sandboxes` returned 200 with the key and a 401 without a key or with a
   wrong key. A second `up` kept the certificates and the runner stayed
   healthy. `down` then `up` worked and kept the volumes. No secret value
   appeared in the output.
