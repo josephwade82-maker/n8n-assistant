@@ -169,8 +169,8 @@ The script:
 1. Checks that it can reach the Docker daemon and stops with a clear message
    if it cannot.
 2. Creates `.env` with random secrets and mode `600` if `.env` does not exist.
-3. Checks that port `8080` is free, or is already the healthy sandbox API. If
-   another app uses port `8080` (for example code-server), it stops and tells
+3. Checks if any process listens on the sandbox host port before it starts
+   Compose. If the port is not the healthy sandbox API, it stops and tells
    you to set `SANDBOX_API_PORT` in `.env`.
 4. Starts `sandbox-certs`, `sandbox-api`, `sandbox-runner-1`, and `searxng`.
 5. Waits for `http://127.0.0.1:<port>/healthz` to return `{"status":"ok"}`.
@@ -397,6 +397,11 @@ Also check:
   `down` in a temp copy with a fake `docker` command and a local health
   server. `.env` had mode `600`, random secrets, and version `1.21.0`. No
   secret value appeared in the output.
+- The port check uses `ss`, then `lsof`, then `netstat`, then `/proc/net/tcp`
+  to find any listener on the host port, not only an HTTP reply. I tested it
+  with a local listener that gives no HTTP reply: `up` stopped before Compose
+  and told me to set `SANDBOX_API_PORT`. I also tested the healthy sandbox
+  reply path.
 - I ran the stack on a temporary Ubuntu 24.04 VM (KVM, 3 vCPU, 4 GB RAM, 13 GB
   disk) on this workspace, separate from the WO4, with Docker 29.1.3 and
   Docker Compose 2.40.3. The first run failed: `sandbox-api` restarted with
