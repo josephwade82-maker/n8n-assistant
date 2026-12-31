@@ -79,3 +79,56 @@ to finish. Check that `.env` has no `change-me-` values.
 Wait about 1 minute after a fresh start while the runner pulls its sandbox
 image. Run `./n8n_setup.sh logs` and
 `docker compose logs sandbox-runner-1`.
+
+## TLS certificate error in n8n
+
+With `SANDBOX_TLS=1`, Caddy uses a private local CA. n8n must trust that root
+certificate. Copy `caddy-root.crt` from the proxy container (see README.md),
+mount it into the n8n container, set `NODE_EXTRA_CA_CERTS` to its path inside
+the container, and restart n8n. Use `https://vmservice.local:3200` in
+`N8N_SANDBOX_SERVICE_URL` and in the health workflow. `./n8n_setup.sh verify`
+uses `curl -k` for the local host check; it does not prove that n8n trusts the
+certificate.
+
+## Smoke or limits check is skipped
+
+`./n8n_setup.sh verify`, `./smoke_test.sh`, and `./verify_limits.sh` print
+`skipped` and exit 3 when the only sandbox slot is busy. Wait for the active
+sandbox to finish, or raise `SANDBOX_RUNNER_CAPACITY_TOTAL` (see README.md).
+
+## Limits check fails
+
+`verify_limits.sh` checks the sandbox cgroup for `200000 100000` (2 cores) and
+`4294967296` bytes (4 GB RAM), then writes 4.3 GB to `/tmp` and expects a
+failure. Check `SANDBOX_RUNNER_DEFAULT_CPU_PERCENT=200`,
+`SANDBOX_RUNNER_DEFAULT_MEMORY_MB=4096`, and
+`SANDBOX_RUNNER_DEFAULT_DISK_QUOTA_MB=4096` in `.env`, and confirm the runner
+log shows `disk quota enforcement: ENABLED`. On cgroup v1 hosts the script
+reads the v1 quota files. For the Firecracker runner, do not use
+`verify_limits.sh`; its sizes are fixed at snapshot build time.
+
+## Backup or restore fails
+
+`backup.sh` (backup and restore) needs Docker access, `.env`, and network
+access to pull the `alpine:3.20` helper image. Stop the stack before a backup or
+restore; the script does this for you. Backups contain secrets and private
+keys. Check free disk before `--full`, which copies the inner Docker data and
+disk pool.
+
+## Watchdog fails
+
+Run `./watchdog.sh` by hand and read the `FAIL:` line. If Docker is not
+reachable, the runner and quota checks fail. If free disk is low, free space
+before the next run. To check the systemd timer:
+`systemctl list-timers n8n-sandbox-watchdog.timer` and
+`journalctl -u n8n-sandbox-watchdog.service -n 50`.
+
+## Firecracker setup stops
+
+- `/srv/firecracker` must be XFS with `reflink=1`.
+- `install-runner-host.sh` exits 3 while nested KVM is on. It writes a modprobe
+  file; reboot the host and run the setup script again.
+- The host needs `/dev/kvm`, root, kernel 5.16 or later, and Ubuntu amd64.
+- Build snapshots on the runner host. They do not move across CPU generations.
+- On upgrade, remove the old files in `/srv/firecracker/snapshots` before you
+  build the new set.

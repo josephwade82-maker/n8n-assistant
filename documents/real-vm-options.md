@@ -72,14 +72,34 @@ Set `SANDBOX_RUNNER_CAPACITY_TOTAL=1` to allow one 4 GB VM at a time.
 
 ### Setup
 
-Follow the official quickstart for the full API, mTLS, and runner steps:
+This repo includes a Firecracker helper. It builds the template with
+`FIRECRACKER_ROOTFS_SIZE_MB=4096` and the snapshot with `VCPUS=2` and
+`MEM_MIB=4096`, starts the API on host port `3200` with
+`firecracker/compose.api.yml`, and installs a systemd unit for the Firecracker
+runner:
+
+```sh
+chmod +x firecracker/setup-firecracker.sh
+./firecracker/setup-firecracker.sh --dry-run
+sudo ./firecracker/setup-firecracker.sh
+```
+
+The host must have a dedicated XFS volume with `reflink=1` at
+`/srv/firecracker`. The helper shares `.env` with the Docker runner setup for
+secrets, version, and port. Do not run the Docker runner stack and the
+Firecracker API on the same host and port at the same time.
+
+Run `./smoke_test.sh` on the Firecracker host to check health, create, exec,
+and delete. `verify_limits.sh` checks Docker cgroup limits and applies to the
+Docker runner, not the Firecracker guest.
+
+For the underlying upstream steps, see the official quickstart:
 https://github.com/n8n-io/n8n-sandbox-service/blob/main/docs/quickstart-firecracker-linux.md
 
-The Firecracker runner is not in this repo's `compose.yml`. That file and
-`n8n_setup.sh` manage the Docker runner only. For remote n8n, expose the
-sandbox API and point n8n at its URL. If you use `http://vmservice.local:3200`,
-publish TCP port `3200` on that host and point `vmservice.local` at the host's
-LAN IP.
+For remote n8n, point `vmservice.local` at the host's LAN IP and use
+`http://vmservice.local:3200`. Keep port `3200` on the LAN only. Snapshots are
+not portable across CPU generations; rebuild them on each runner host and on
+each upgrade.
 
 ## Sysbox runner on Kubernetes: stronger container isolation
 

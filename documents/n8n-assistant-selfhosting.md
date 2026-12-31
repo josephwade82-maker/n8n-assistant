@@ -42,6 +42,22 @@ Remote n8n reaches the sandbox API at `http://vmservice.local:3200`. The host
 publishes TCP port 3200 for the sandbox API. Add a DNS record (or hosts entry
 on the n8n host) that points `vmservice.local` to the Docker host's LAN IP.
 
+Optional extras in this repo:
+
+- TLS: set `SANDBOX_TLS=1` in `.env` to run Caddy on port 3200 with a local CA.
+  Use `https://vmservice.local:3200` in n8n and trust the Caddy root cert.
+- Web search: `./n8n_setup.sh search up` starts SearXNG on port 8081. Set
+  `N8N_INSTANCE_AI_SEARXNG_URL=http://vmservice.local:8081` in n8n, or use
+  Brave with `INSTANCE_AI_BRAVE_SEARCH_API_KEY` (Brave wins if both are set).
+- More capacity: raise `SANDBOX_RUNNER_CAPACITY_TOTAL` and the disk-quota pool
+  together. The pool must cover `4 GB × capacity × 1.2`, and the host needs
+  4 GB RAM per extra sandbox plus runner overhead.
+- Hardening: use `firewall-ufw.sh` and set `SANDBOX_API_BIND` to the host LAN
+  IP. Keep port 3200 on the LAN only.
+- Operations: `backup.sh` backs up named volumes, `watchdog.sh` checks health,
+  runner, quota, and free disk, and `verify_limits.sh` proves the 2 CPU / 4 GB
+  RAM / 4 GB disk limits inside a temporary sandbox.
+
 ## n8n environment variables
 
 ```text
