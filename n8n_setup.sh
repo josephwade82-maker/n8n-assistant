@@ -119,44 +119,28 @@ sandbox_hostname() {
 host_lan_ip() {
   local ip=""
   if command -v ip >/dev/null 2>&1; then
-    ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i=1; i<=NF; i++) if ($i=="src") { print $(i+1); exit }}')"
+    ip="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i=1; i<=NF; i++) if ($i=="src") { print $(i+1); exit }}' || true)"
   fi
   if [ -z "$ip" ] && command -v hostname >/dev/null 2>&1; then
-    ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+    ip="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
   fi
   printf '%s' "$ip"
 }
 
-resolve_host() {
-  local name="$1" ip=""
-  if command -v getent >/dev/null 2>&1; then
-    ip="$(getent ahostsv4 "$name" 2>/dev/null | awk 'NR==1 {print $1}')"
-    if [ -z "$ip" ]; then
-      ip="$(getent hosts "$name" 2>/dev/null | awk 'NR==1 {print $1}')"
-    fi
-  fi
-  printf '%s' "$ip"
+expected_host_ip() {
+  local bind
+  bind="$(read_env SANDBOX_API_BIND || true)"
+  case "$bind" in
+    ""|0.0.0.0|::) host_lan_ip ;;
+    *) printf '%s' "$bind" ;;
+  esac
 }
 
-print_hosts_help() {
-  local name ip resolved
-  name="$(sandbox_hostname)"
-  ip="$(host_lan_ip)"
-  resolved="$(resolve_host "$name")"
-  echo "DNS name for remote n8n: $name"
-  if [ -n "$ip" ]; then
-    echo "Add this DNS record on your LAN, or add this line to /etc/hosts on the n8n host:"
-    echo "  $ip $name"
+run_dns_check() {
+  if [ -f check_dns.sh ]; then
+    bash ./check_dns.sh "$(sandbox_hostname)" "$(expected_host_ip)" || true
   else
-    echo "Add a DNS record (or /etc/hosts line on the n8n host) for $name that points to this host's LAN IP."
-  fi
-  if [ -n "$resolved" ]; then
-    echo "On this host, $name resolves to $resolved."
-    if [ -n "$ip" ] && [ "$resolved" != "$ip" ]; then
-      echo "Warning: $resolved is not this host's default LAN IP ($ip)." >&2
-    fi
-  else
-    echo "On this host, $name does not resolve yet."
+    echo "Missing check_dns.sh. Run: git pull" >&2
   fi
 }
 
@@ -283,7 +267,7 @@ verify() {
     fi
   fi
 
-  print_hosts_help
+  run_dns_check
 }
 
 wait_for_health() {
@@ -367,7 +351,7 @@ EOF
     ;;
   hosts)
     ensure_env
-    print_hosts_help
+    run_dns_check
     ;;
   logs)
     require_docker

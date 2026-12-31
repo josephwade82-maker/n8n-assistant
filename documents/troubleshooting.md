@@ -6,9 +6,10 @@ Check:
 
 1. `./n8n_setup.sh verify` on the Docker host returns `{"status":"ok"}`.
 2. `vmservice.local` resolves to the Docker host's LAN IP from the n8n host.
-   Add a DNS record on your LAN, or add `192.168.x.x vmservice.local` to
-   `/etc/hosts` on the n8n host. For a containerized n8n, use the container's
-   `extra_hosts` setting or the LAN DNS server.
+   Run `./check_dns.sh` on the Docker host, or
+   `./check_dns.sh vmservice.local <docker-host-LAN-IP>` on the n8n host. It
+   prints the exact DNS record, `/etc/hosts` line, or `extra_hosts` setting
+   when the name is missing or points to the wrong IP.
 3. `N8N_SANDBOX_SERVICE_URL` is `http://vmservice.local:3200`. Do not use
    `sandbox-api`; that name works only inside the Compose network.
 4. `N8N_SANDBOX_SERVICE_API_KEY` in n8n matches `N8N_SANDBOX_SERVICE_API_KEY`
