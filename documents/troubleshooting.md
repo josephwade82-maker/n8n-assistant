@@ -1,14 +1,20 @@
-# n8n Assistant troubleshooting
+# n8n sandbox troubleshooting
 
-## n8n says it cannot connect to the sandbox
+## n8n cannot connect to the sandbox
 
 Check:
 
-1. `./n8n_setup.sh verify` on the sandbox host returns `{"status":"ok"}`.
-2. `N8N_SANDBOX_SERVICE_URL` uses the sandbox host's LAN IP and port `3200`, not `sandbox-api` unless n8n is in the same Compose project.
-3. `N8N_SANDBOX_SERVICE_API_KEY` in n8n matches `N8N_SANDBOX_SERVICE_API_KEY` (and `SANDBOX_API_KEYS`) in the sandbox `.env`.
-4. The firewall on the sandbox host lets the n8n host reach TCP port 3200.
-5. Nothing protects port 3200. Keep port 3200 on the LAN only.
+1. `./n8n_setup.sh verify` on the Docker host returns `{"status":"ok"}`.
+2. `vmservice.local` resolves to the Docker host's LAN IP from the n8n host.
+   Add a DNS record on your LAN, or add `192.168.x.x vmservice.local` to
+   `/etc/hosts` on the n8n host. For a containerized n8n, use the container's
+   `extra_hosts` setting or the LAN DNS server.
+3. `N8N_SANDBOX_SERVICE_URL` is `http://vmservice.local:3200`. Do not use
+   `sandbox-api`; that name works only inside the Compose network.
+4. `N8N_SANDBOX_SERVICE_API_KEY` in n8n matches `N8N_SANDBOX_SERVICE_API_KEY`
+   (and `SANDBOX_API_KEYS`) in the sandbox `.env`.
+5. The firewall on the Docker host lets the n8n host reach TCP port 3200.
+6. Nothing protects port 3200. Keep port 3200 on the LAN only.
 
 ## n8n Assistant is missing from Instance settings
 
@@ -19,28 +25,56 @@ Check:
 3. On self-hosted Business and Enterprise plans, use n8n 3.6.0 or later.
 4. Restart n8n after changing environment variables.
 
-## Skills are missing
+## Disk quota is not active
 
-- Skills need n8n 2.45.0 or later.
-- On older self-hosted versions, set the feature flags `136_skill_sync` and `130_attach_skills_to_assistant` to `true` in `N8N_FEATURE_FLAG_OVERRIDES` and restart n8n.
-- Keep other feature flag values in the same JSON object.
-- Skills need agents, n8n Assistant, or instance-level MCP access to be on.
+Run:
 
-## Collections are missing
+```sh
+docker compose logs sandbox-runner-1 | grep -i "disk quota"
+```
 
-- Collections need n8n 3.7.0 or later. The Umbrel n8n app at 2.50.16 does not have them.
-- On n8n 3.7 or later, set `N8N_KNOWLEDGE_COLLECTIONS_ENABLED=true` if n8n has not turned them on yet.
-- Collections need a configured sandbox to upload files and to let agents search them.
-- Only agents read collections. n8n Assistant does not read collections yet.
+Expected: `disk quota enforcement: ENABLED`.
 
-## n8n test workflow fails with ENOTFOUND umbrel.local
+If it says `DISABLED`, the host kernel lacks XFS quota support or the loop
+mount failed. Use a Linux host with `CONFIG_XFS_QUOTA` (standard on most Linux
+distributions) and do not use Docker Desktop. Without the quota, sandboxes run
+without the 4 GB disk limit.
 
-n8n runs in a container. Use `http://wo4-ollama_ollama_1:11434` inside Umbrel. Use `umbrel.local` only from a browser or another device on the LAN.
+## Port 3200 is already in use
 
-## Model output is cut off or tool calls loop
+Find the process:
 
-The WO4 uses a 3072-token context. Shorten the system prompt, limit tool output, use one or two tools per Agent, and keep memory small. If free RAM is below about 1 GB, lower the Ollama context to 2048.
+```sh
+sudo ss -ltnp 'sport = :3200'
+sudo lsof -iTCP:3200 -sTCP:LISTEN -P -n
+```
 
-## Sandbox host runs out of memory
+A reply such as `{"status":"expired","lastHeartbeat":...}` comes from another
+app (for example code-server), not the sandbox API. Stop that app, or set
+`SANDBOX_API_PORT` to another free port in `.env` and run
+`./n8n_setup.sh up` again. Use the same port in the URL and in n8n.
 
-The bundled runner uses Docker-in-Docker and needs at least 4 GB RAM and 2 vCPUs. Move it to a dedicated host. Do not run it beside Ollama on the WO4.
+## `SANDBOX_API_RUNNER_API_KEY must be set` in sandbox-api logs
+
+Add `SANDBOX_API_RUNNER_API_KEY` to `.env` with the same value as
+`SANDBOX_RUNNER_API_KEYS`, or remove `.env` and run `./n8n_setup.sh up` again.
+
+## Permission denied for Docker
+
+Run `docker info` as your user. If it says `permission denied`, add your user
+to the `docker` group, log out, and sign in again:
+
+```sh
+sudo usermod -aG docker $USER
+```
+
+## Stack is not healthy
+
+Run `./n8n_setup.sh logs` and `docker compose ps`. Wait for `sandbox-certs`
+to finish. Check that `.env` has no `change-me-` values.
+
+## Runner has not registered yet
+
+Wait about 1 minute after a fresh start while the runner pulls its sandbox
+image. Run `./n8n_setup.sh logs` and
+`docker compose logs sandbox-runner-1`.

@@ -1,75 +1,91 @@
-# Self-hosted n8n Assistant reference
+# Self-hosted n8n sandbox reference
 
 Source: https://docs.n8n.io/deploy/host-n8n/configure-n8n/set-up-n8n-assistant
 
 ## What n8n Assistant needs
 
-1. A model provider: API key for Anthropic, OpenAI, or OpenRouter, or an account with Google Vertex AI, Amazon Bedrock, or Microsoft Foundry. A local or custom OpenAI-compatible endpoint works with `N8N_INSTANCE_AI_MODEL_URL`.
-2. A sandbox. For self-hosting, the n8n sandbox service uses `sandbox-api`, `sandbox-runner-1`, and `sandbox-certs` containers.
-3. The `instance-ai` and `agents` modules. Both load by default unless `N8N_DISABLED_MODULES` includes them.
+1. A model provider: an API key for Anthropic, OpenAI, or OpenRouter, or a
+   custom OpenAI-compatible endpoint with `N8N_INSTANCE_AI_MODEL_URL`.
+2. A sandbox. This stack runs the n8n sandbox service with `sandbox-api`,
+   `sandbox-runner-1`, and `sandbox-certs` containers.
+3. The `instance-ai` and `agents` modules. Both load by default unless
+   `N8N_DISABLED_MODULES` includes them.
 
-## Sandbox warning
+## Sandbox
 
-The bundled sandbox runner runs with `privileged: true` and Docker-in-Docker. Code that escapes the sandbox reaches the host. The docs say to run it on a dedicated host or VM with nothing else on it, for development and testing. For production, the docs recommend the n8n sandbox service with Sysbox runners on Kubernetes, or Daytona as a managed sandbox.
+The bundled Docker runner is privileged and uses Docker-in-Docker. Run it only
+on a dedicated Linux Docker host. For production with stronger isolation, the
+n8n docs recommend Kubernetes with Sysbox or Daytona.
 
-Choice for this setup: run the bundled sandbox stack on a separate Docker host on the LAN, with no other workloads on it. The n8n host never runs the sandbox. Use Kubernetes with Sysbox when you need strong isolation and no third party. Use Daytona when you accept that a third party processes the workflow data used in the sandbox.
+The Docker runner creates a sandbox container per session. It does not create a
+full virtual machine. In this setup, each sandbox gets:
 
-Do not run the bundled sandbox on the WO4 with Ollama. The WO4 has 8 GB system RAM plus 8 GB UMA VRAM, and the sandbox stack asks for at least 4 GB RAM and 2 vCPUs by itself.
+| Resource | Value | Variable |
+| --- | --- | --- |
+| CPU | 2 cores | `SANDBOX_RUNNER_DEFAULT_CPU_PERCENT=200` |
+| Memory | 4 GB | `SANDBOX_RUNNER_DEFAULT_MEMORY_MB=4096` |
+| Writable disk | 4 GB | `SANDBOX_RUNNER_DEFAULT_DISK_QUOTA_MB=4096` |
+| Concurrent sandboxes | 1 | `SANDBOX_RUNNER_CAPACITY_TOTAL=1` |
 
-## Manual sandbox steps
+The disk limit needs a loopback XFS quota pool. The runner creates it on the
+`sandbox-runner-pool` volume. Check the runner logs for
+`disk quota enforcement: ENABLED`.
 
-1. Run the sandbox stack on a separate Docker host: `./n8n_setup.sh up`.
-2. Point n8n at it:
+Remote n8n reaches the sandbox API at `http://vmservice.local:3200`. The host
+publishes TCP port 3200 for the sandbox API. Add a DNS record (or hosts entry
+on the n8n host) that points `vmservice.local` to the Docker host's LAN IP.
+
+## n8n environment variables
 
 ```text
+N8N_INSTANCE_AI_ENABLED=true
 N8N_INSTANCE_AI_SANDBOX_ENABLED=true
 N8N_INSTANCE_AI_SANDBOX_PROVIDER=n8n-sandbox
-N8N_SANDBOX_SERVICE_URL=http://<sandbox-host>:3200
-N8N_SANDBOX_SERVICE_API_KEY=<matches SANDBOX_API_KEYS on the sandbox API>
+N8N_SANDBOX_SERVICE_URL=http://vmservice.local:3200
+N8N_SANDBOX_SERVICE_API_KEY=<same value as SANDBOX_API_KEYS in sandbox .env>
+N8N_INSTANCE_AI_MODEL=anthropic/claude-sonnet-5-5
+N8N_INSTANCE_AI_MODEL_API_KEY=<model provider API key>
 ```
 
-3. Add the model settings, then restart n8n.
-4. Open **Instance settings > Assistant**, enable n8n Assistant if it is off, and finish the prompts.
-5. Send a test message from a project.
+Optional values:
 
-## Environment variables
+- Custom OpenAI-compatible endpoint: set `N8N_INSTANCE_AI_MODEL_URL=https://<host>/v1`
+  and `N8N_INSTANCE_AI_MODEL=openai/<model>`. Set
+  `N8N_INSTANCE_AI_MODEL_API_FORMAT=chat` if the endpoint has no Responses API.
+- Skills on older self-hosted n8n: `N8N_FEATURE_FLAG_OVERRIDES` with
+  `"136_skill_sync":true` and `"130_attach_skills_to_assistant":true`.
+- Collections on n8n 3.7 or later: `N8N_KNOWLEDGE_COLLECTIONS_ENABLED=true`
+  when feature flags are off.
+- Instance context on older n8n: `N8N_FEATURE_FLAG_OVERRIDES` with
+  `"114_instance_activity_context":true`.
 
-| Variable | Use |
-| --- | --- |
-| `N8N_INSTANCE_AI_ENABLED` | `true` turns n8n Assistant on. `false` turns it off. |
-| `N8N_INSTANCE_AI_MODEL` | Provider and model, for example `anthropic/claude-sonnet-5-5`. |
-| `N8N_INSTANCE_AI_MODEL_API_KEY` | API key for the selected provider. |
-| `N8N_INSTANCE_AI_MODEL_URL` | Base URL for a custom OpenAI-compatible endpoint. |
-| `N8N_INSTANCE_AI_MODEL_API_FORMAT` | `chat` uses Chat Completions only. `auto` tries Responses first. |
-| `N8N_INSTANCE_AI_SANDBOX_ENABLED` | `true` lets Assistant run code in the sandbox. |
-| `N8N_INSTANCE_AI_SANDBOX_PROVIDER` | `n8n-sandbox` or `daytona`. |
-| `N8N_SANDBOX_SERVICE_URL` | URL of the sandbox API, reachable from n8n. |
-| `N8N_SANDBOX_SERVICE_API_KEY` | Must match `SANDBOX_API_KEYS` on the sandbox API. |
-| `N8N_INSTANCE_AI_SEARXNG_URL` | Optional SearXNG URL for web search. |
-| `INSTANCE_AI_BRAVE_SEARCH_API_KEY` | Optional Brave Search key. No `N8N_` prefix. |
-
-Do not store current secret values in a collection or document. Keep them in app settings.
-
-## Skills and context
-
-- Skills use the Agent Skills format: a folder with `SKILL.md` and optional Markdown files in `references/`. n8n does not run skill scripts.
-- Manage skills in **Instance settings > Context > Skills**.
-- Skills need n8n 2.45.0 or later. Import from GitHub needs 2.47.0 or later.
-- Collections hold files that agents in a project can search. Collections need n8n 3.7.0 or later and a configured sandbox.
-- Only agents read collections. n8n Assistant and MCP clients do not read collections yet.
-- Uploaded files can be CSV, Markdown, PDF, or TXT. Limit: 25 MB per file, 10 files per upload, 1.5 GB per collection.
+Do not set `N8N_FEATURE_FLAG_OVERRIDES` twice. Put all flags in one JSON object.
+Do not list `instance-ai` or `agents` in `N8N_DISABLED_MODULES`.
 
 ## Checks
 
 ```sh
 curl http://<sandbox-host>:3200/healthz
 docker compose logs sandbox-api | grep -i runner
+docker compose logs sandbox-runner-1 | grep -i "disk quota"
 ```
 
 The health check returns `{"status":"ok"}`.
 
+## Skills and collections
+
+- Skills use the Agent Skills format: a folder with `SKILL.md`.
+- Manage skills in **Instance settings > Context > Skills**.
+- Skills need n8n 2.45.0 or later. Import from GitHub needs 2.47.0 or later.
+- Collections need n8n 3.7.0 or later and a configured sandbox. Only agents read
+  collections. n8n Assistant does not read collections yet.
+- Collection limits: CSV, Markdown, PDF, and TXT; 25 MB per file; 10 files per
+  upload; 1.5 GB per collection.
+
 ## Versions checked
 
 - n8n latest release seen on 2026-12-31: `n8n@3.7.9`.
-- n8n sandbox service latest release seen on 2026-12-31: `service/v1.21.0` (image tag `1.21.0`, without the `v`).
-- Umbrel n8n app installed on the WO4: `2.50.16`. It supports skills but not Collections (needs 3.7.0 or later).
+- n8n sandbox service latest release seen on 2026-12-31: `service/v1.21.0`
+  (image tag `1.21.0`, without the `v`).
+- Sandbox resource variables come from the n8n sandbox service configuration
+  docs: https://github.com/n8n-io/n8n-sandbox-service/blob/main/docs/configuration.md
