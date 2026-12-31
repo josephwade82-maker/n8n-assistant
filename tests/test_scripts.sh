@@ -248,6 +248,55 @@ PATH="$FAKE_BIN:$PATH" FAKE_DOCKER_LOG="$DOCKER_LOG" \
   bash ./backup.sh restore "$WORK/backup-test.tar.gz" >/dev/null
 echo "OK: watchdog.sh, backup.sh"
 
+echo "== Host report =="
+REPORT_FILE="$WORK/host-report.log"
+PATH="$FAKE_BIN:$PATH" FAKE_DOCKER_LOG="$DOCKER_LOG" \
+  FAKE_DNS_MODE=ok FAKE_DNS_IP=127.0.0.1 \
+  bash ./host_report.sh "$REPORT_FILE" >/dev/null
+[ -f "$REPORT_FILE" ]
+[ "$(stat -c '%a' "$REPORT_FILE")" = "600" ]
+for expected in \
+  'PASS: n8n_setup.sh verify' \
+  'Sandbox limits: 2 CPU cores, 4 GB RAM, 4 GB disk.' \
+  'exit_code: 0'; do
+  if ! grep -qF "$expected" "$REPORT_FILE"; then
+    echo "FAIL: host report is missing: $expected" >&2
+    exit 1
+  fi
+done
+if grep -qF "$API_KEY_VALUE" "$REPORT_FILE"; then
+  echo "FAIL: host report leaked the API key." >&2
+  exit 1
+fi
+
+# Check redaction of secret values and auth headers in command output.
+cp ./smoke_test.sh "$WORK/smoke_test.real.sh"
+cat > ./smoke_test.sh <<'EOF'
+#!/usr/bin/env bash
+api_key="$(sed -n 's/^N8N_SANDBOX_SERVICE_API_KEY=//p' .env)"
+echo "X-Api-Key: $api_key"
+echo "Authorization: Bearer abc123"
+echo "value=$api_key"
+echo "https://user:pass@example.test/path"
+exit 0
+EOF
+PATH="$FAKE_BIN:$PATH" FAKE_DOCKER_LOG="$DOCKER_LOG" \
+  FAKE_DNS_MODE=ok FAKE_DNS_IP=127.0.0.1 \
+  bash ./host_report.sh "$REPORT_FILE" >/dev/null
+cp "$WORK/smoke_test.real.sh" ./smoke_test.sh
+if grep -qF "$API_KEY_VALUE" "$REPORT_FILE" || grep -qF 'abc123' "$REPORT_FILE" ||
+  grep -qF 'user:pass@' "$REPORT_FILE"; then
+  echo "FAIL: host report did not redact a secret." >&2
+  exit 1
+fi
+for expected in 'X-Api-Key: [REDACTED]' 'Authorization: [REDACTED]' '://[REDACTED]@'; do
+  if ! grep -qF "$expected" "$REPORT_FILE"; then
+    echo "FAIL: host report redaction is missing: $expected" >&2
+    exit 1
+  fi
+done
+echo "OK: host_report.sh"
+
 echo "== Firecracker dry run =="
 grep -q 'VCPUS=2' <<< "$(bash ./firecracker/setup-firecracker.sh --dry-run)"
 echo "OK: firecracker/setup-firecracker.sh --dry-run"
