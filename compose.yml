@@ -1,16 +1,23 @@
 name: n8n-sandbox
 
-# Self-hosted n8n sandbox for n8n Assistant.
+# Self-hosted n8n sandbox service for n8n Assistant.
 # Based on the official n8n Docker Compose guide:
 # https://docs.n8n.io/deploy/host-n8n/install-options/install-using-docker-compose
 #
+# Run this stack on a Linux host with Docker Engine and Docker Compose v2.
+#
+# Remote n8n uses: http://vmservice.local:3200
+# Add a DNS record (or hosts entry on the n8n host) that maps vmservice.local
+# to this host's LAN IP. Docker cannot publish a DNS name to other machines.
+#
 # The runner (sandbox-runner-1) is privileged and uses Docker-in-Docker.
-# Run this on a separate Linux host or VM. Do not run it on the WO4 with
-# Ollama and other apps. See README.md.
+# Never publish its ports or the sandbox API port to the internet.
 
 volumes:
   sandbox-tls:
   sandbox-api-data:
+  sandbox-runner-docker:
+  sandbox-runner-pool:
 
 services:
   sandbox-certs:
@@ -45,10 +52,7 @@ services:
       SANDBOX_API_VOLUME_LOCAL_LISTEN_ADDR: ':8443'
       SANDBOX_API_VOLUME_LOCAL_URL: https://sandbox-api:8443
     ports:
-      # LAN-only API for n8n. Never publish this on the internet.
-      # Default 0.0.0.0 lets a remote n8n instance connect over the LAN.
-      # Set SANDBOX_API_BIND in .env to a LAN IP or 127.0.0.1 to narrow it.
-      # Host port for n8n (default 3200).
+      # LAN-only API for remote n8n. Never publish this on the internet.
       - "${SANDBOX_API_BIND:-0.0.0.0}:${SANDBOX_API_PORT:-3200}:8080"
     volumes:
       - sandbox-tls:/tls:ro
@@ -64,6 +68,7 @@ services:
   sandbox-runner-1:
     image: ghcr.io/n8n-io/n8n-sandbox-service-runner-dind:${N8N_SANDBOX_VERSION}
     privileged: true
+    stop_grace_period: 90s
     depends_on:
       sandbox-api:
         condition: service_healthy
@@ -83,16 +88,16 @@ services:
       SANDBOX_RUNNER_CONTROL_GRPC_TLS_KEY_FILE: /tls/runner/control-grpc-server.key
       SANDBOX_RUNNER_CONTROL_GRPC_TLS_CLIENT_CA_FILE: /tls/runner/ca.crt
       SANDBOX_RUNNER_VOLUME_CACHE_MAX_BYTES: '2147483648'
+      # Size of each sandbox: 1 sandbox, 2 CPU cores, 4 GB RAM, 4 GB writable disk.
+      SANDBOX_RUNNER_CAPACITY_TOTAL: ${SANDBOX_RUNNER_CAPACITY_TOTAL:-1}
+      SANDBOX_RUNNER_DEFAULT_CPU_PERCENT: ${SANDBOX_RUNNER_DEFAULT_CPU_PERCENT:-200}
+      SANDBOX_RUNNER_DEFAULT_MEMORY_MB: ${SANDBOX_RUNNER_DEFAULT_MEMORY_MB:-4096}
+      SANDBOX_RUNNER_DEFAULT_DISK_QUOTA_MB: ${SANDBOX_RUNNER_DEFAULT_DISK_QUOTA_MB:-4096}
+      SANDBOX_RUNNER_DISK_QUOTA_POOL_SIZE_GB: ${SANDBOX_RUNNER_DISK_QUOTA_POOL_SIZE_GB:-6}
+      SANDBOX_RUNNER_DISK_QUOTA_POOL_PATH: /var/lib/sandbox-pool/docker.img
     volumes:
       - sandbox-tls:/tls:ro
-    restart: unless-stopped
-
-  searxng:
-    image: ghcr.io/searxng/searxng:latest
-    environment:
-      SEARXNG_SECRET: ${SEARXNG_SECRET}
-    ports:
-      - "${SEARXNG_BIND:-127.0.0.1}:8081:8080"
-    volumes:
-      - ./searxng-settings.yml:/etc/searxng/settings.yml:ro
+      # Keep the inner Docker data and the disk-quota pool on named volumes.
+      - sandbox-runner-docker:/var/lib/docker
+      - sandbox-runner-pool:/var/lib/sandbox-pool
     restart: unless-stopped

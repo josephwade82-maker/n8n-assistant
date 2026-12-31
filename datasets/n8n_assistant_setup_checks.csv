@@ -1,9 +1,0 @@
-check,how,expected
-Sandbox API health,curl http://<sandbox-host>:3200/healthz,"{""status"":""ok""}"
-Runner registered,docker compose logs sandbox-api | grep -i runner,"Runner entry in logs"
-Stack status,./n8n_setup.sh status,"sandbox-api healthy; runner and searxng running"
-n8n reaches sandbox,"From n8n HTTP Request node: GET <N8N_SANDBOX_SERVICE_URL>/healthz","{""status"":""ok""}"
-API key matches,"Compare N8N_SANDBOX_SERVICE_API_KEY in n8n with SANDBOX_API_KEYS in sandbox .env","Same value"
-Secrets not committed,"git status --ignored; check .env is ignored","Only .env.example is tracked"
-Assistant enabled,"Instance settings > Assistant","Enabled; test chat replies"
-Ollama from n8n,"Import workflows/n8n_setup.json and run it","Model list from /api/tags"

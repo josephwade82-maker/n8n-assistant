@@ -15,7 +15,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "http://sandbox-host:3200/healthz",
+        "url": "http://vmservice.local:3200/healthz",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {
