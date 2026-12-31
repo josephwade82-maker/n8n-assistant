@@ -187,12 +187,12 @@ the bind, or to `127.0.0.1` if n8n runs on the same host. Keep the sandbox API
 port closed on your router and allow it in the host firewall only from the
 Umbrel IP.
 
-The default host port is `8080`. If another app on the Docker host uses port
-`8080` (for example code-server returns `{"status":"expired",...}` at
-`/healthz`), set another port in `.env` and run `up` again:
+The default host port is `3200`. n8n uses this host port. The container still
+listens on port `8080` inside Docker. If another app on the Docker host uses
+port `3200`, set another port in `.env` and run `up` again:
 
 ```text
-SANDBOX_API_PORT=18080
+SANDBOX_API_PORT=3200
 ```
 
 Then use that port in the n8n settings and check URLs.
@@ -216,7 +216,7 @@ variables, then restart the n8n app. Fill the angle-bracket values.
 N8N_INSTANCE_AI_ENABLED=false
 N8N_INSTANCE_AI_SANDBOX_ENABLED=true
 N8N_INSTANCE_AI_SANDBOX_PROVIDER=n8n-sandbox
-N8N_SANDBOX_SERVICE_URL=http://<docker-host-LAN-IP>:<SANDBOX_API_PORT>
+N8N_SANDBOX_SERVICE_URL=http://<docker-host-LAN-IP>:3200
 N8N_SANDBOX_SERVICE_API_KEY=<N8N_SANDBOX_SERVICE_API_KEY from sandbox .env>
 N8N_INSTANCE_AI_MODEL=anthropic/claude-sonnet-5-5
 N8N_INSTANCE_AI_MODEL_API_KEY=<your model provider API key>
@@ -257,8 +257,8 @@ Run the sandbox check before you turn on n8n Assistant in step 5.
 
 1. Open the **Check sandbox health** node.
 2. Change the URL host `sandbox-host` to your Docker host's LAN IP address or
-   name, and use your sandbox API port (`SANDBOX_API_PORT`, default `8080`),
-   for example `http://192.168.100.50:18080/healthz`.
+   name, and use your sandbox API host port (`SANDBOX_API_PORT`, default
+   `3200`), for example `http://192.168.100.50:3200/healthz`.
 3. Create a **Header Auth** credential in n8n (for example, name it
    `Sandbox API Key`). Set **Name** to `X-Api-Key` and **Value** to the
    `N8N_SANDBOX_SERVICE_API_KEY` value from the sandbox `.env` file.
@@ -350,15 +350,15 @@ Also check:
 | Problem | Fix |
 | --- | --- |
 | `permission denied ... /var/run/docker.sock` | Your user cannot use Docker. Run `sudo usermod -aG docker $USER`, log out and sign in again, then run `./n8n_setup.sh up`. If you already ran the script with `sudo`, first clean up root-owned files and old containers (see step 1). |
-| Port 8080 is used by another app | A non-sandbox reply such as `{"status":"expired","lastHeartbeat":...}` comes from code-server, not the sandbox API. Set `SANDBOX_API_PORT=18080` (or another free port) in `.env`, then run `./n8n_setup.sh up`. Use the same port in n8n. |
-| `.env does not set SANDBOX_API_PORT` | Add a line `SANDBOX_API_PORT=18080` (or another free port) to `.env`, then run `./n8n_setup.sh up` again. |
+| Port 3200 is used by another app | A non-sandbox reply such as `{"status":"expired","lastHeartbeat":...}` comes from another app (for example code-server), not the sandbox API. Set `SANDBOX_API_PORT=18080` (or another free port) in `.env`, then run `./n8n_setup.sh up`. Use the same port in n8n. |
+| `.env does not set SANDBOX_API_PORT` | Add a line `SANDBOX_API_PORT=3200` (or another free port) to `.env`, then run `./n8n_setup.sh up` again. |
 | `compose.yml does not use SANDBOX_API_PORT` | Your `compose.yml` is old or edited. Run `git pull`, then run `./n8n_setup.sh up` again. |
 | `ENOTFOUND umbrel.local` in n8n | n8n is in a container. Use `http://wo4-ollama_ollama_1:11434`, not `umbrel.local`. |
 | Sandbox is not healthy | Run `./n8n_setup.sh logs`. Check `.env` has no `change-me-` values. Wait for `sandbox-certs` to finish. |
 | `SANDBOX_API_RUNNER_API_KEY must be set` in `sandbox-api` logs | Add `SANDBOX_API_RUNNER_API_KEY` to `.env` with the same value as `SANDBOX_RUNNER_API_KEYS` (or delete `.env` and run `./n8n_setup.sh up` again). |
 | `searxng` image pull warning with `permission denied` | The script could not reach Docker, so no container started. Fix Docker access (see the first row), then run `./n8n_setup.sh up` again. |
 | Runner has not registered yet | Wait about 1 minute after a fresh start while the runner pulls its sandbox image. Check `./n8n_setup.sh logs` and `docker compose logs sandbox-runner-1`. |
-| n8n cannot reach the sandbox | Use the Docker host's LAN IP and `SANDBOX_API_PORT` (default `8080`). Check the sandbox host firewall allows the Umbrel IP. Do not use `sandbox-api` unless n8n is in the same Compose project. |
+| n8n cannot reach the sandbox | Use the Docker host's LAN IP and `SANDBOX_API_PORT` (default `3200`). Check the sandbox host firewall allows the Umbrel IP. Do not use `sandbox-api` unless n8n is in the same Compose project. |
 | API key error | `N8N_SANDBOX_SERVICE_API_KEY` in n8n must match `N8N_SANDBOX_SERVICE_API_KEY` and `SANDBOX_API_KEYS` in the sandbox `.env`. |
 | Assistant is missing | Sign in as owner or admin. Check modules and version. Restart n8n after env changes. |
 | Skills are missing | Check version (2.45+). Set feature flags on older versions. |
@@ -370,7 +370,7 @@ Also check:
 
 - Run the sandbox runner only on a dedicated host or VM. It is privileged and
   runs Docker-in-Docker.
-- Never expose the sandbox API port (default `8080`) or the runner to the
+- Never expose the sandbox API port (default `3200`) or the runner to the
   internet. Allow it in the firewall only from the n8n host on the LAN.
 - Keep the model API key in n8n settings or the Assistant settings page. Do
   not put it in the sandbox `.env` or in a collection.
