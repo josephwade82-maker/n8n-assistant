@@ -169,14 +169,17 @@ The script:
 1. Checks that it can reach the Docker daemon and stops with a clear message
    if it cannot.
 2. Creates `.env` with random secrets and mode `600` if `.env` does not exist.
-3. Checks if any process listens on the sandbox host port before it starts
+3. Checks that `compose.yml` uses `SANDBOX_API_PORT` for the sandbox API port
+   and that `.env` sets `SANDBOX_API_PORT` to a valid port. If not, it stops
+   with a clear error before Compose starts.
+4. Checks if any process listens on the sandbox host port before it starts
    Compose. If the port is not the healthy sandbox API, it stops and tells
    you to set `SANDBOX_API_PORT` in `.env`.
-4. Starts `sandbox-certs`, `sandbox-api`, `sandbox-runner-1`, and `searxng`.
-5. Waits for `http://127.0.0.1:<port>/healthz` to return `{"status":"ok"}`.
-6. Waits up to 3 minutes for the runner to register in the `sandbox-api` logs.
-7. Checks the health endpoint and runner log again.
-8. Prints the n8n settings to add. It never prints secret values.
+5. Starts `sandbox-certs`, `sandbox-api`, `sandbox-runner-1`, and `searxng`.
+6. Waits for `http://127.0.0.1:<port>/healthz` to return `{"status":"ok"}`.
+7. Waits up to 3 minutes for the runner to register in the `sandbox-api` logs.
+8. Checks the health endpoint and runner log again.
+9. Prints the n8n settings to add. It never prints secret values.
 
 `SANDBOX_API_BIND=0.0.0.0` in the generated `.env` lets the Umbrel n8n app
 reach the sandbox API on the LAN. Set it to the Docker host's LAN IP to narrow
@@ -348,6 +351,8 @@ Also check:
 | --- | --- |
 | `permission denied ... /var/run/docker.sock` | Your user cannot use Docker. Run `sudo usermod -aG docker $USER`, log out and sign in again, then run `./n8n_setup.sh up`. If you already ran the script with `sudo`, first clean up root-owned files and old containers (see step 1). |
 | Port 8080 is used by another app | A non-sandbox reply such as `{"status":"expired","lastHeartbeat":...}` comes from code-server, not the sandbox API. Set `SANDBOX_API_PORT=18080` (or another free port) in `.env`, then run `./n8n_setup.sh up`. Use the same port in n8n. |
+| `.env does not set SANDBOX_API_PORT` | Add a line `SANDBOX_API_PORT=18080` (or another free port) to `.env`, then run `./n8n_setup.sh up` again. |
+| `compose.yml does not use SANDBOX_API_PORT` | Your `compose.yml` is old or edited. Run `git pull`, then run `./n8n_setup.sh up` again. |
 | `ENOTFOUND umbrel.local` in n8n | n8n is in a container. Use `http://wo4-ollama_ollama_1:11434`, not `umbrel.local`. |
 | Sandbox is not healthy | Run `./n8n_setup.sh logs`. Check `.env` has no `change-me-` values. Wait for `sandbox-certs` to finish. |
 | `SANDBOX_API_RUNNER_API_KEY must be set` in `sandbox-api` logs | Add `SANDBOX_API_RUNNER_API_KEY` to `.env` with the same value as `SANDBOX_RUNNER_API_KEYS` (or delete `.env` and run `./n8n_setup.sh up` again). |
@@ -402,6 +407,11 @@ Also check:
   with a local listener that gives no HTTP reply: `up` stopped before Compose
   and told me to set `SANDBOX_API_PORT`. I also tested the healthy sandbox
   reply path.
+- `check_config` makes `up` stop before Compose if `.env` has no
+  `SANDBOX_API_PORT` line, if `compose.yml` does not use `SANDBOX_API_PORT`,
+  or if the port is not a number from 1 to 65535. I tested these three cases
+  with a fake `docker` command: Compose did not run, and each error was
+  printed.
 - I ran the stack on a temporary Ubuntu 24.04 VM (KVM, 3 vCPU, 4 GB RAM, 13 GB
   disk) on this workspace, separate from the WO4, with Docker 29.1.3 and
   Docker Compose 2.40.3. The first run failed: `sandbox-api` restarted with
