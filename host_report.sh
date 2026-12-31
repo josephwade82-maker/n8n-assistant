@@ -40,81 +40,49 @@ fi
 
 STAMP="$(date -u +%Y%m%d-%H%M%S)"
 LOG_FILE="${1:-reports/host-report-$STAMP.log}"
+
+umask 077
 mkdir -p "$(dirname "$LOG_FILE")"
 
 TMP_DIR="$(mktemp -d)"
-RAW_LOG="$TMP_DIR/raw.log"
-cleanup() {
-  rm -rf "$TMP_DIR"
-}
-trap cleanup EXIT INT TERM
-umask 077
+trap 'rm -rf "$TMP_DIR"' EXIT
 
 # Run one check and record the command, time, output, and exit code.
+OVERALL=0
 run_check() {
   local label="$1"
   shift
-  local rc=0 start
+  local rc=0 start result
   start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   {
     echo "=== $label ==="
     echo "command: $*"
     echo "started: $start"
-  } >> "$RAW_LOG"
+  } >> "$TMP_DIR/raw.log"
   set +e
-  "$@" >> "$RAW_LOG" 2>&1
+  "$@" >> "$TMP_DIR/raw.log" 2>&1
   rc=$?
   set -e
   {
     echo "exit_code: $rc"
     echo ""
-  } >> "$RAW_LOG"
-  local result
+  } >> "$TMP_DIR/raw.log"
   case "$rc" in
     0) result="PASS: $label" ;;
     3) result="SKIP: $label (no free sandbox capacity)" ;;
-    *) result="FAIL: $label (exit $rc)" ;;
+    *) result="FAIL: $label (exit $rc)"; OVERALL=1 ;;
   esac
   echo "$result"
   echo "$result" >> "$TMP_DIR/summary"
-  return "$rc"
 }
 
-: > "$TMP_DIR/summary"
-OVERALL=0
-run_check "n8n_setup.sh verify" bash ./n8n_setup.sh verify || {
-  rc=$?
-  [ "$rc" -eq 3 ] || OVERALL=1
-}
-run_check "smoke_test.sh" bash ./smoke_test.sh || {
-  rc=$?
-  [ "$rc" -eq 3 ] || OVERALL=1
-}
-run_check "verify_limits.sh" bash ./verify_limits.sh || {
-  rc=$?
-  [ "$rc" -eq 3 ] || OVERALL=1
-}
+run_check "n8n_setup.sh verify" bash ./n8n_setup.sh verify
+run_check "smoke_test.sh" bash ./smoke_test.sh
+run_check "verify_limits.sh" bash ./verify_limits.sh
 
-# Build the list of secret values from .env.
-SECRETS_FILE="$TMP_DIR/secrets"
-if [ -f .env ]; then
-  awk -F= '
-    /^[A-Za-z_][A-Za-z0-9_]*=/ {
-      key = $1
-      val = substr($0, length(key) + 2)
-      if (toupper(key) ~ /(KEY|TOKEN|SECRET|PASSWORD|PASS)$/ && val != "") {
-        print val
-      }
-    }
-  ' .env > "$SECRETS_FILE"
-else
-  : > "$SECRETS_FILE"
-fi
-if [ ! -s "$SECRETS_FILE" ]; then
-  echo "# no secrets" > "$SECRETS_FILE"
-fi
-
-# Replace secret values, auth headers, and URL credentials with [REDACTED].
+# Replace secret values from .env, auth header values, and URL credentials.
+ENV_FILE=.env
+[ -f .env ] || ENV_FILE=/dev/null
 awk '
   function redact(line, value, placeholder,    out, pos) {
     out = ""
@@ -124,29 +92,15 @@ awk '
     }
     return out line
   }
-  # Replace the token after a matched header name ("X-Api-Key: abc" -> "[REDACTED]").
-  function redact_header(line, name,    low, pos, start, end) {
-    low = tolower(line)
-    while ((pos = index(low, name)) > 0) {
-      start = pos + length(name)
-      while (start <= length(line) && substr(line, start, 1) ~ /[[:space:]]/) start++
-      if (substr(line, start, 1) == ":") {
-        start++
-        while (start <= length(line) && substr(line, start, 1) ~ /[[:space:]]/) start++
-        if (start <= length(line)) {
-          line = substr(line, 1, start - 1) "[REDACTED]"
-          break
-        } else {
-          break
-        }
-      } else {
-        break
+  FILENAME == ARGV[1] {
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/) {
+      key = $0
+      sub(/=.*/, "", key)
+      val = substr($0, length(key) + 2)
+      if (toupper(key) ~ /(KEY|TOKEN|SECRET|PASSWORD|PASS)$/ && val != "") {
+        secrets[++count] = val
       }
     }
-    return line
-  }
-  FNR == NR {
-    if (substr($0, 1, 1) != "#" && $0 != "") secrets[++count] = $0
     next
   }
   {
@@ -154,13 +108,15 @@ awk '
     for (i = 1; i <= count; i++) {
       line = redact(line, secrets[i], "[REDACTED]")
     }
-    line = redact_header(line, "x-api-key")
-    line = redact_header(line, "authorization")
+    low = tolower(line)
+    if (match(low, /(x-api-key|authorization)[[:space:]]*:/)) {
+      line = substr(line, 1, RSTART + RLENGTH - 1) " [REDACTED]"
+    }
     # URL credentials: scheme://user:pass@host
     sub(/:\/\/[^\/@[:space:]]+:[^\/@[:space:]]+@/, "://[REDACTED]@", line)
     print line
   }
-' "$SECRETS_FILE" "$RAW_LOG" > "$LOG_FILE"
+' "$ENV_FILE" "$TMP_DIR/raw.log" > "$TMP_DIR/redacted.log"
 
 {
   echo "host report"
@@ -172,9 +128,8 @@ awk '
   echo "=== Summary ==="
   cat "$TMP_DIR/summary"
   echo ""
-  cat "$LOG_FILE"
-} > "$TMP_DIR/final.log"
-mv "$TMP_DIR/final.log" "$LOG_FILE"
+  cat "$TMP_DIR/redacted.log"
+} > "$LOG_FILE"
 chmod 600 "$LOG_FILE"
 
 echo "Saved report: $LOG_FILE"
