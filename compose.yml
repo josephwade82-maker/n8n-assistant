@@ -11,6 +11,9 @@ name: n8n-sandbox
 # to this host's LAN IP. Docker cannot publish a DNS name to other machines.
 #
 # The runner (sandbox-runner-1) is privileged and uses Docker-in-Docker.
+# It creates sandbox containers, not virtual machines. For a real VM, use the
+# Firecracker runner; for stronger isolation, use Sysbox on Kubernetes.
+# See documents/real-vm-options.md.
 # Never publish its ports or the sandbox API port to the internet.
 
 volumes:

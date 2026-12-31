@@ -18,7 +18,14 @@ on a dedicated Linux Docker host. For production with stronger isolation, the
 n8n docs recommend Kubernetes with Sysbox or Daytona.
 
 The Docker runner creates a sandbox container per session. It does not create a
-full virtual machine. In this setup, each sandbox gets:
+full virtual machine. Docker containers are the bundled development and testing
+path. For a real VM per sandbox, use the Firecracker runner, which builds
+microVMs with fixed `VCPUS`, `MEM_MIB`, and rootfs size. For the
+n8n-recommended production option, use Sysbox on Kubernetes; it gives stronger
+container isolation without `privileged: true`, but it is not a VM. See
+`real-vm-options.md` for the 2-core, 4 GB settings for Firecracker and Sysbox.
+
+In this Docker runner setup, each sandbox container gets:
 
 | Resource | Value | Variable |
 | --- | --- | --- |

@@ -17,7 +17,7 @@ Use these rules when you configure or check n8n Assistant on a self-hosted n8n i
 
 - The Compose runner (`sandbox-runner-1`) is privileged and runs Docker-in-Docker. Treat it as root on its host.
 - Run the sandbox stack on a separate Linux Docker host with Docker Compose v2.
-- The Docker runner creates sandbox containers, not full virtual machines.
+- The Docker runner creates sandbox containers, not full virtual machines. For a real VM, use the Firecracker runner with `VCPUS=2`, `MEM_MIB=4096`, and `FIRECRACKER_ROOTFS_SIZE_MB=4096` at snapshot build time. For stronger container isolation, use Sysbox on Kubernetes; it is not a VM.
 - In this setup, one sandbox gets 2 CPU cores, 4 GB RAM, and a 4 GB writable disk. Tune `SANDBOX_RUNNER_DEFAULT_CPU_PERCENT`, `SANDBOX_RUNNER_DEFAULT_MEMORY_MB`, `SANDBOX_RUNNER_DEFAULT_DISK_QUOTA_MB`, and `SANDBOX_RUNNER_CAPACITY_TOTAL` in `.env` to match the host.
 - Never expose the sandbox runner or the sandbox API to the internet. Allow TCP port 3200 only from the n8n host on the LAN.
 - Do not put the model API key in the sandbox `.env`. Keep it in n8n settings.
