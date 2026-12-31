@@ -1,0 +1,32 @@
+# Optional TLS overlay for the n8n sandbox API.
+# Start it with SANDBOX_TLS=1 in .env (or: docker compose -f compose.yml -f compose.tls.yml up -d).
+#
+# Caddy serves HTTPS for SANDBOX_HOSTNAME on container port 8443.
+# The host publishes TCP port 3200 to Caddy. The sandbox API listens only on
+# 127.0.0.1 for local checks.
+# n8n uses https://vmservice.local:3200. Trust Caddy's local root certificate
+# on the n8n host first. See README.md.
+
+services:
+  sandbox-api:
+    ports: !override
+      - "127.0.0.1:${SANDBOX_API_INTERNAL_PORT:-3201}:8080"
+
+  sandbox-proxy:
+    image: caddy:2
+    depends_on:
+      sandbox-api:
+        condition: service_healthy
+    environment:
+      SANDBOX_HOSTNAME: ${SANDBOX_HOSTNAME:-vmservice.local}
+    ports:
+      - "${SANDBOX_API_BIND:-0.0.0.0}:${SANDBOX_API_PORT:-3200}:8443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - sandbox-caddy-data:/data
+      - sandbox-caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  sandbox-caddy-data:
+  sandbox-caddy-config:

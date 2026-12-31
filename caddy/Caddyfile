@@ -1,0 +1,8 @@
+{
+	auto_https disable_redirects
+}
+
+https://{$SANDBOX_HOSTNAME}:8443 {
+	tls internal
+	reverse_proxy sandbox-api:8080
+}

@@ -1,0 +1,9 @@
+[Unit]
+Description=Check n8n sandbox health
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/n8n-assistant
+ExecStart=/bin/bash ./watchdog.sh
