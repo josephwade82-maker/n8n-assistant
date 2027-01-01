@@ -14,7 +14,8 @@ The source has unsafe defaults. This skill corrects them.
 
 - Do not store data in `/root/n8n_data`. Use `/opt/n8n/data` and owner `1000:1000`.
 - Do not use `N8N_BASIC_AUTH_*`. n8n 1.0 and later removed those variables. Use the first-run owner account and a reverse proxy with TLS.
-- Do not use Node.js 18. It is too old for current n8n. Use a Node.js version that the n8n release notes list as supported.
+- Do not use Node.js 18. It is too old for current n8n. Use a supported version: Node.js 20.19 to 24.x, inclusive.
+- npm installs are deprecated from n8n 3.0. The npm package stays on n8n 2.x. Use Docker for n8n 3.0 or later.
 - Do not publish port `5678` on all interfaces. Bind to `127.0.0.1` and put a reverse proxy in front of n8n.
 - Do not put passwords or keys in shell history or committed files. Read them from a password manager or a private `.env` file with mode `600`.
 
@@ -87,7 +88,7 @@ curl -fsS http://127.0.0.1:5678/healthz
 
 Use this method for a quick test or a direct install without Docker.
 
-1. Check the n8n documentation for the supported Node.js version. At the time of writing, current n8n releases need Node.js 22 or later. Install a supported LTS release with NodeSource or a version manager. Verify it:
+1. Install a supported Node.js version. The n8n docs require Node.js 20.19 to 24.x, inclusive, for npm installs. Node.js 20.19 is the minimum. Use NodeSource or a version manager. Verify it:
 
 ```sh
 node -v
