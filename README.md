@@ -83,6 +83,7 @@ https://docs.n8n.io/deploy/host-n8n/configure-n8n/set-up-n8n-assistant
 | `tests/test_scripts.sh`, `.github/workflows/ci.yml` | Local script tests and GitHub CI checks. |
 | `documents/` | Self-hosting reference, real VM options, and troubleshooting. |
 | `skills/selfhosted-n8n-assistant/SKILL.md` | Agent skill with the sandbox rules. |
+| `skills/install-n8n-on-ubuntu/SKILL.md` | Agent skill for a manual n8n install on Ubuntu with Docker or Node.js. |
 
 ## Host requirements
 
