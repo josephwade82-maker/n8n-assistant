@@ -100,11 +100,11 @@ npm -v
 sudo npm install -g n8n
 ```
 
-3. Run it as a non-root user with persistent data:
+3. Run it as a non-root user with persistent data. With `N8N_USER_FOLDER=/opt/n8n`, n8n stores its data in `/opt/n8n/.n8n`. Create and use that folder:
 
 ```sh
-sudo mkdir -p /opt/n8n/data
-sudo chown -R "$USER":"$USER" /opt/n8n/data
+sudo mkdir -p /opt/n8n/.n8n
+sudo chown -R "$USER":"$USER" /opt/n8n/.n8n
 N8N_USER_FOLDER=/opt/n8n n8n start
 ```
 
@@ -129,8 +129,18 @@ For a public site, open the HTTPS URL from your reverse proxy.
 - The browser shows the n8n sign-in or setup page.
 - A test workflow saves and runs.
 
-## Upgrade and backup
+## Upgrade, backup, and restore
 
-- Back up `/opt/n8n/data` before upgrades.
+The data folder is `/opt/n8n/data` for Docker and `/opt/n8n/.n8n` for Node.js. Back up that folder before you upgrade.
+
+To restore, stop n8n, put the folder back in the same place, and start n8n again.
+
+- Docker backup: `sudo tar -C /opt/n8n -czf ~/n8n-data-backup.tar.gz data`
+- Node.js backup: `sudo tar -C /opt/n8n -czf ~/n8n-data-backup.tar.gz .n8n`
+- Docker restore: `sudo tar -C /opt/n8n -xzf ~/n8n-data-backup.tar.gz`
+- Node.js restore: `sudo tar -C /opt/n8n -xzf ~/n8n-data-backup.tar.gz`
+
+Keep backup files private. They contain credentials.
+
 - For Docker, pull a pinned release tag, remove the old container, and start a new one with the same volume.
 - For npm, run `sudo npm install -g n8n@<version>`, then restart the systemd service.
